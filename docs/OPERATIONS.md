@@ -257,7 +257,9 @@ Reruns preserve the CA and alert.env.
 
 The script preserves Ubuntu security update origins, adds Caddy
 `cloudsmith/caddy/stable` and `Tailscale` origins, and configures required reboots
-at 10:00 UTC with the system timezone UTC. Before enabling the pull timer, validate
+at 10:00 UTC with the system timezone UTC. It also lets needrestart restart the gettys and the
+`unattended-upgrades` shutdown helper after upgrades (`/etc/needrestart/conf.d/60-restart-stale-daemons.conf`);
+Ubuntu's default skips them, and their deleted binaries failed the integrity check on 2026-12-07. Before enabling the pull timer, validate
 `systemd-analyze verify` on installed units, `sshd -t` and `sshd -T`,
 `apt-cache policy caddy tailscale`, `unattended-upgrade --dry-run --debug`,
 `timedatectl` and `ufw status verbose`. Reruns preserve pull timer state and enable the integrity timer.
