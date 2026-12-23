@@ -69,6 +69,15 @@ describe.skipIf(!TEST_DB)('journeys over captured HTTP', () => {
       }
       await beacon.flush();
       await sql`UPDATE beacon_events SET visitor_token = NULL WHERE product_id = 'journeys' AND visitor_token NOT IN ('a','b','c')`;
+      const gap = await fetch(
+        `${url}/events?product_id=journeys&event_type=custom&after=2031-01-01T00:50:00Z&before=2031-01-01T00:51:00Z`,
+      );
+      expect(gap.status).toBe(200);
+      expect((await gap.json()).events).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ visitor_token: 'a', properties: { path: '/noise' } }),
+        ]),
+      );
       const body = await read();
       expect(body.total_journeys).toBe(6);
       expect(body.excluded_page_events).toBe(3);
