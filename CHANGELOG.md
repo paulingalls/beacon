@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.1 — 2026-12-22
+
+- Pin Bun 1.5.0 and refresh its types. SDK and client behavior is unchanged.
+- Operators, before release: pause the deploy timer; install Bun 1.5.0; prove the real `DATABASE_CA_CERT` connection with that Bun without restarting the service; then release. Follow [the upgrade procedure](docs/OPERATIONS.md#bun-150-upgrade) for commands and failed-proof recovery.
+
+The SDK, client, and server manifests all declare version `0.3.1`.
+
 ## 0.3.0 — 2026-12-22
 
 - Serve MCP over stateless Streamable HTTP at `{basePath}/mcp`, so Claude Code can query Beacon. Four tools (`schema`, `aggregate`, `funnel`, `attribution`) return the matching GET endpoint's JSON. Attribution covers short-link clicks only for now.
