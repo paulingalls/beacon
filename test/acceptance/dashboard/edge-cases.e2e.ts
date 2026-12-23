@@ -12,14 +12,14 @@ test('schema failure is visible and reload recovers the dashboard', async ({ pag
   await page.reload();
   await expect(page.getByRole('alert')).toBeHidden();
   for (const [name, value] of [
-    ['Events', '10'],
+    ['Events', '14'],
     ['Users', '4'],
     ['Visitors', '7'],
   ]) {
     await expect(metric(page, name)).toHaveText(value + name);
   }
   for (const [name, text] of [
-    ['Top Pages', '/home'],
+    ['Top Pages', 'Home'],
     ['Attribution', 'google'],
     ['Funnel', 'Overall conversion: 42.9%'],
   ]) {
@@ -29,20 +29,22 @@ test('schema failure is visible and reload recovers the dashboard', async ({ pag
 
 for (const [name, endpoint] of [
   ['Overview', 'aggregate'],
-  ['Top Pages', 'events'],
+  ['Top Pages', 'aggregate'],
   ['Attribution', 'attribution'],
   ['Funnel', 'funnel'],
 ] as const) {
   test(`${name} failure preserves siblings and controls recover it`, async ({ page }) => {
     let fail = true;
-    await page.route(`**/analytics/${endpoint}?*`, (route) =>
-      fail ? route.fulfill({ status: 503 }) : route.continue(),
-    );
+    await page.route(`**/analytics/${endpoint}?*`, (route) => {
+      const isPage = new URL(route.request().url()).searchParams.get('group_by') === 'page';
+      const matches = endpoint !== 'aggregate' || (name === 'Top Pages' ? isPage : !isPage);
+      return fail && matches ? route.fulfill({ status: 503 }) : route.continue();
+    });
     await page.goto(DASH);
     await expect(widget(page, name).getByText(/Failed to load/)).toBeVisible();
-    if (name !== 'Overview') await expect(metric(page)).toHaveText('10Events');
+    if (name !== 'Overview') await expect(metric(page)).toHaveText('14Events');
     for (const [sibling, text] of [
-      ['Top Pages', '/home'],
+      ['Top Pages', 'Home'],
       ['Attribution', 'google'],
       ['Funnel', 'Overall conversion: 42.9%'],
     ]) {
@@ -56,8 +58,8 @@ for (const [name, endpoint] of [
       await widget(page, name).getByRole('combobox').nth(1).selectOption('request');
     else await page.getByLabel('Product').selectOption('clipcast');
     const recovered = {
-      Overview: '7Events',
-      'Top Pages': '/home',
+      Overview: '9Events',
+      'Top Pages': 'Home',
       Attribution: 'search',
       Funnel: 'Overall conversion: 0.0%',
     }[name];
@@ -68,9 +70,7 @@ for (const [name, endpoint] of [
   });
 }
 
-test('edge text is literal, prototype paths tally, and capped top pages disclose approximation', async ({
-  page,
-}) => {
+test('edge text is literal and top pages renders the first 20 ranked groups', async ({ page }) => {
   const payload = '<img src=x onerror=alert(1)> & "label"';
   const dialogs: string[] = [];
   page.on('dialog', async (dialog) => {
@@ -83,24 +83,15 @@ test('edge text is literal, prototype paths tally, and capped top pages disclose
     json.event_types.push({ product_id: 'clipcast', event_type: payload });
     await route.fulfill({ response, json });
   });
-  const events = Array.from({ length: 1200 }, (_, i) => ({
-    properties: {
-      path:
-        i < 500 ? '__proto__' : i < 900 ? payload : i < 1000 ? `/page-${i % 20}` : '/outside-cap',
-    },
-    user_id: i >= 500 ? 'one-user' : null,
-    visitor_token: i < 500 ? '__proto__' : null,
-  }));
-  await page.route('**/analytics/events?*', (route) => {
-    const params = new URL(route.request().url()).searchParams;
-    const start = Number(params.get('cursor')?.slice('offset-'.length) ?? 0);
-    const end = Math.min(start + Number(params.get('limit')), events.length);
-    return route.fulfill({
-      json: {
-        events: events.slice(start, end),
-        cursor: end < events.length ? `offset-${end}` : null,
-      },
-    });
+  const groups = [
+    { key: '__proto__', value: 500, unique_visitors: 1 },
+    { key: payload, value: 400, unique_visitors: 1 },
+    ...Array.from({ length: 20 }, (_, i) => ({ key: `/page-${i}`, value: 5, unique_visitors: 1 })),
+  ];
+  await page.route('**/analytics/aggregate?*', (route) => {
+    if (new URL(route.request().url()).searchParams.get('group_by') !== 'page')
+      return route.continue();
+    return route.fulfill({ json: { groups } });
   });
   await page.route('**/analytics/attribution?*', (route) =>
     route.fulfill({
@@ -140,8 +131,7 @@ test('edge text is literal, prototype paths tally, and capped top pages disclose
     rows.map((r) => Number(r.children[1].textContent)),
   );
   expect(views).toEqual([500, 400, ...Array(18).fill(5)]);
-  await expect(top.getByText('/outside-cap')).toHaveCount(0);
-  await expect(top.getByText(/Approximate.*most recent 1000 requests/)).toBeVisible();
+  await expect(top.getByText('/page-18', { exact: true })).toHaveCount(0);
   await expect(
     widget(page, 'Attribution').getByRole('cell', { name: payload, exact: true }),
   ).toBeVisible();
@@ -173,7 +163,7 @@ test.describe('local calendar at a custom mount', () => {
     page,
   }) => {
     await page.goto('http://127.0.0.1:3919/custom/analytics/dashboard');
-    await expect(metric(page)).toHaveText('10Events');
+    await expect(metric(page)).toHaveText('14Events');
     await page.getByLabel('Product').selectOption('calendar');
     await page.getByLabel('From').fill('2024-03-10');
     const bounds = page.waitForRequest(
@@ -185,7 +175,7 @@ test.describe('local calendar at a custom mount', () => {
     expect(new URL((await bounds).url()).searchParams.get('after')).toBe(
       '2024-03-10T08:00:00.000Z',
     );
-    await expect(metric(page)).toHaveText('2Events');
+    await expect(metric(page)).toHaveText('4Events');
     await expect(
       widget(page, 'Top Pages').getByRole('row', { name: '/inside-day 2 2' }),
     ).toBeVisible();
@@ -198,7 +188,7 @@ test.describe('local calendar at a custom mount', () => {
     );
     await page.getByRole('button', { name: 'Today', exact: true }).click();
     expect(new URL((await today).url()).searchParams.get('after')).toBe('2024-03-10T08:00:00.000Z');
-    await expect(metric(page)).toHaveText('1Events');
+    await expect(metric(page)).toHaveText('2Events');
     await expect(
       widget(page, 'Top Pages').getByRole('row', { name: '/inside-day 1 1' }),
     ).toBeVisible();
@@ -208,7 +198,7 @@ test.describe('local calendar at a custom mount', () => {
 for (const control of ['filters', 'group', 'steps'] as const) {
   test(`late ${control} response cannot replace the latest selection`, async ({ page }) => {
     await page.goto(DASH);
-    await expect(metric(page)).toHaveText('10Events');
+    await expect(metric(page)).toHaveText('14Events');
     const attribution = widget(page, 'Attribution');
     const funnel = widget(page, 'Funnel');
     if (control !== 'filters') {
@@ -277,7 +267,7 @@ for (const control of ['filters', 'group', 'steps'] as const) {
         await expect(funnel.getByText('2', { exact: true })).toBeVisible();
       } else {
         await expect(page.getByLabel('Product')).toHaveValue('lensflare');
-        await expect(metric(page)).toHaveText('3Events');
+        await expect(metric(page)).toHaveText('5Events');
         await expect(
           widget(page, 'Top Pages').getByRole('row', { name: '/dash 2 2' }),
         ).toBeVisible();

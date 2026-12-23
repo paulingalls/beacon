@@ -65,6 +65,7 @@ interface SchemaResponse {
   }>;
   platforms: string[];
   dimensions: string[];
+  aggregate_group_by: string[];
   property_keys: Record<string, Record<string, string[]>>;
   time_range: { earliest: string | null; latest: string | null };
   endpoints: Record<string, { method: string; path: string; description: string }>;
@@ -182,6 +183,18 @@ describe.skipIf(!TEST_DB)('createSchemaHandler (live Postgres)', () => {
     expect(body.endpoints.events?.path).toBe('/analytics/events');
     expect(body.endpoints.events?.method).toBe('GET');
     expect(body.dimensions).toContain('visitor_token');
+    expect(body.aggregate_group_by).toEqual([
+      'product_id',
+      'event_type',
+      'platform',
+      'user_id',
+      'visitor_token',
+      'day',
+      'hour',
+      'week',
+      'month',
+      'page',
+    ]);
   });
 
   test('an empty database yields empty lists and null time_range bounds', async () => {

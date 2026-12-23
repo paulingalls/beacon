@@ -62,6 +62,12 @@ test('MCP discovery, endpoint errors, authorization and shared quota over HTTP',
     expect(tools.find((tool) => tool.name === 'attribution')?.description).toBe(
       'Measure campaign clicks, distinct visitors and conversions across products, including view-event UTM properties and short-link clicks.',
     );
+    expect(
+      tools.find((t) => t.name === 'aggregate')?.inputSchema.properties?.group_by,
+    ).toMatchObject({
+      description:
+        'Grouping: product_id, event_type, platform, user_id, visitor_token, day, hour, week, month, page',
+    });
     for (const tool of tools) {
       expect(tool.description).toBeTruthy();
       expect(tool.inputSchema.type).toBe('object');

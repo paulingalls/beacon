@@ -3,6 +3,7 @@ import type { Sql } from 'postgres';
 import { errorResponse } from '../api/errors';
 import type { CommonQueryParams } from '../api/params';
 import { buildFilters, parseCommonParams, QueryParamError } from '../api/params';
+import { reportedPage } from './page';
 
 // Aggregate metric endpoint (REQUIREMENTS.md §5.4 GET /analytics/aggregate).
 // Accepts the §5.3 common params plus event_type / metric / group_by, and
@@ -15,15 +16,25 @@ const METRICS = ['count', 'unique_users', 'unique_visitors'] as const;
 export type Metric = (typeof METRICS)[number];
 
 /** Dimension columns a query may group by (REQUIREMENTS.md §5.3 common dims). */
-const DIMENSIONS = ['product_id', 'event_type', 'platform', 'user_id', 'visitor_token'] as const;
+export const DIMENSIONS = [
+  'product_id',
+  'event_type',
+  'platform',
+  'user_id',
+  'visitor_token',
+] as const;
 type Dimension = (typeof DIMENSIONS)[number];
 
 /** Time-bucket units, truncated via date_trunc (REQUIREMENTS.md §5.4). */
 const TIME_BUCKETS = ['day', 'hour', 'week', 'month'] as const;
+export const AGGREGATE_GROUP_BY = [...DIMENSIONS, ...TIME_BUCKETS, 'page'] as const;
 type TimeBucket = (typeof TIME_BUCKETS)[number];
 
 /** A resolved group_by: a dimension column or a date_trunc time unit. */
-export type GroupBy = { kind: 'dimension'; value: Dimension } | { kind: 'time'; value: TimeBucket };
+export type GroupBy =
+  | { kind: 'dimension'; value: Dimension }
+  | { kind: 'time'; value: TimeBucket }
+  | { kind: 'page'; value: 'page' };
 
 /**
  * Parse the `metric` param: defaults to `count`, must be one of the §5.4
@@ -48,13 +59,14 @@ export function parseMetric(raw: string | undefined): Metric {
 export function parseGroupBy(raw: string | undefined): GroupBy | null {
   if (raw === undefined || raw.trim() === '') return null;
   const value = raw.trim();
+  if (value === 'page') return { kind: 'page', value };
   if (DIMENSIONS.includes(value as Dimension))
     return { kind: 'dimension', value: value as Dimension };
   if (TIME_BUCKETS.includes(value as TimeBucket))
     return { kind: 'time', value: value as TimeBucket };
   throw new QueryParamError(
     'group_by',
-    `'group_by' must be one of: ${[...DIMENSIONS, ...TIME_BUCKETS].join(', ')}`,
+    `'group_by' must be one of: ${AGGREGATE_GROUP_BY.join(', ')}`,
   );
 }
 
@@ -125,23 +137,36 @@ export function createAggregateHandler(sql: Sql): Handler {
         return c.json({ metric, value: toCount(row?.value), filters });
       }
 
-      if (groupBy.kind === 'dimension') {
+      if (groupBy.kind === 'dimension' || groupBy.kind === 'page') {
         // The dimension is a whitelist value, but a column name can't be a bound
         // parameter — use postgres.js identifier interpolation, never string
         // concatenation. Top 100 groups by value, descending (§5.4). The `key`
         // tiebreak makes the LIMIT-100 truncation deterministic: without it,
         // groups tied on value at the boundary survive arbitrarily run-to-run.
-        const dim = sql(groupBy.value);
+        const isPage = groupBy.kind === 'page';
+        const dim = isPage ? reportedPage(sql) : sql(groupBy.value);
+        const visitors = isPage
+          ? sql`, ${metricExpr(sql, 'unique_visitors')} AS unique_visitors`
+          : sql``;
+        if (isPage) where = sql`${where} AND ${dim} IS NOT NULL`;
         const rows = (await sql`
-          SELECT ${dim} AS key, ${value} AS value
+          SELECT ${dim} AS key, ${value} AS value ${visitors}
           FROM beacon_events ${where}
           GROUP BY ${dim}
           ORDER BY value DESC, key
-          LIMIT 100`) as unknown as { key: string | null; value: unknown }[];
+          LIMIT 100`) as unknown as {
+          key: string | null;
+          value: unknown;
+          unique_visitors?: unknown;
+        }[];
         return c.json({
           metric,
           group_by: groupBy.value,
-          groups: rows.map((r) => ({ key: r.key, value: toCount(r.value) })),
+          groups: rows.map((r) => ({
+            key: r.key,
+            value: toCount(r.value),
+            ...(isPage ? { unique_visitors: toCount(r.unique_visitors) } : {}),
+          })),
           filters,
         });
       }
