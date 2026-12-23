@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.4.0 — 2026-12-23
+
+- Campaigns: `utm_source`, `utm_medium`, `utm_campaign`, `utm_content` and `utm_term` in a `page_view` or `screen_view` event's properties now count as that visit's campaign. No SDK change is needed. `GET /attribution` also returns distinct `visitors`.
+- Top pages: `GET /aggregate?group_by=page` groups by reported screen or path and returns `unique_visitors` with each page. The dashboard's Top Pages panel uses it. `/schema` lists every accepted grouping in `aggregate_group_by`.
+- Journeys: `GET /journeys` returns the most common page paths, entry pages and exit pages, optionally for one campaign. A `user_id` or `visitor_token` filter adds that visitor's timestamped pages.
+- Short links: `GET /short` lists links with click counts. Only an admin sees full destinations; the query token sees origin, path and the five `utm_*` values.
+- MCP gains the `journeys` and `short_links` tools.
+- Operators: `apps/server/src/storage/backfillAttribution.ts` credits campaign visits recorded before this release. It previews by default and changes data only with `--apply`. See [the procedure](docs/OPERATIONS.md#credit-campaign-visits-recorded-before-release).
+
+No migrations. The SDK, client, and server manifests all declare version `0.4.0`; SDK and client behavior is unchanged.
+
 ## 0.3.2 — 2026-12-22
 
 - Run CI once per PR change and before deployment; parallelize container scenarios and cache Chromium by Playwright version. The required `test` check gates all four Bun shards.
