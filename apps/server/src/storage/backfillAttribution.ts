@@ -1,5 +1,5 @@
 import type { Sql } from 'postgres';
-import { campaignAttribution } from '../api/campaign';
+import { CAMPAIGN_EVENT_TYPES, campaignAttribution } from '../api/campaign';
 import { closeDb, createDb } from './db';
 
 export const ATTRIBUTION_BATCH_SIZE = 500;
@@ -18,7 +18,7 @@ async function backfill(sql: Sql, apply: boolean): Promise<Map<string, number>> 
     const rows = await sql<Candidate[]>`
       SELECT event_id, product_id, event_type, properties FROM beacon_events
       WHERE (${first} OR event_id > ${cursor}::uuid)
-        AND attribution = '{}'::jsonb AND event_type IN ('page_view', 'screen_view')
+        AND attribution = '{}'::jsonb AND event_type IN ${sql(CAMPAIGN_EVENT_TYPES)}
       ORDER BY event_id LIMIT ${ATTRIBUTION_BATCH_SIZE}`;
     const last = rows.at(-1);
     if (!last) return counts;
