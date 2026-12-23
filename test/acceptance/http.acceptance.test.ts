@@ -185,7 +185,9 @@ describe.skipIf(!TEST_DB)('http acceptance — query API over the network', () =
       'attribution',
       'events',
       'funnel',
+      'journeys',
     ]);
+    expect(body.endpoints.journeys).toMatchObject({ method: 'GET', path: '/analytics/journeys' });
   });
 
   test('GET /events returns the seeded events newest-first with a has_more flag', async () => {

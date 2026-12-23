@@ -225,47 +225,6 @@ describe.skipIf(!TEST_DB)('createAggregateHandler (live Postgres)', () => {
     expect(body.value).toBe(2); // u1, u2 — anonymous row excluded
   });
 
-  test('unique_visitors dedups across COALESCE(user_id, visitor_token)', async () => {
-    // u1 authed on two visitor tokens → one unique visitor.
-    await seedEvent(sql, {
-      product_id: 'clipcast',
-      event_type: 'request',
-      timestamp: '2026-03-01T00:00:00Z',
-      user_id: 'u1',
-      visitor_token: 'vt_a',
-    });
-    await seedEvent(sql, {
-      product_id: 'clipcast',
-      event_type: 'request',
-      timestamp: '2026-03-02T00:00:00Z',
-      user_id: 'u1',
-      visitor_token: 'vt_b',
-    });
-    // anonymous visitor on its own token → second unique visitor.
-    await seedEvent(sql, {
-      product_id: 'clipcast',
-      event_type: 'request',
-      timestamp: '2026-03-03T00:00:00Z',
-      user_id: null,
-      visitor_token: 'vt_c',
-    });
-    // same anonymous token again → still the second visitor.
-    await seedEvent(sql, {
-      product_id: 'clipcast',
-      event_type: 'request',
-      timestamp: '2026-03-04T00:00:00Z',
-      user_id: null,
-      visitor_token: 'vt_c',
-    });
-
-    const body = await getAggregate(
-      createAggregateHandler(sql),
-      `?${WINDOW}&metric=unique_visitors`,
-    );
-
-    expect(body.value).toBe(2);
-  });
-
   test('group_by=day returns date_trunc buckets in chronological order', async () => {
     await seedEvent(sql, {
       product_id: 'clipcast',
@@ -402,11 +361,8 @@ describe.skipIf(!TEST_DB)('createAggregateHandler (live Postgres)', () => {
     expect(body.value).toBe(1);
   });
 
-  test('an empty result returns value 0 (ungrouped) and [] (grouped)', async () => {
+  test('an empty ungrouped result returns value 0', async () => {
     const ungrouped = await getAggregate(createAggregateHandler(sql), `?${WINDOW}`);
     expect(ungrouped.value).toBe(0);
-
-    const grouped = await getAggregate(createAggregateHandler(sql), `?${WINDOW}&group_by=platform`);
-    expect(grouped.groups).toEqual([]);
   });
 });

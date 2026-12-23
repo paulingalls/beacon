@@ -156,7 +156,7 @@ CREATE TABLE beacon_short_links (
 
 ### Query API
 
-Five endpoints, all mounted under a configurable base path (default `/analytics`):
+Six endpoints, all mounted under a configurable base path (default `/analytics`):
 
 | Endpoint | Method | Purpose |
 |---|---|---|
@@ -164,6 +164,7 @@ Five endpoints, all mounted under a configurable base path (default `/analytics`
 | `/analytics/events` | GET | Filtered event stream with pagination |
 | `/analytics/aggregate` | GET | Counts, uniques, grouped by any dimension |
 | `/analytics/funnel` | GET | Ordered event sequence conversion rates |
+| `/analytics/journeys` | GET | Page paths, entries, exits; visitor-filtered detail |
 | `/analytics/attribution` | GET | Campaign and source performance breakdown |
 
 All endpoints accept `product_id` as an optional filter. When omitted, queries span all products.

@@ -1,18 +1,16 @@
 import type { Context, Handler } from 'hono';
 import type { Sql } from 'postgres';
 import { errorResponse } from '../api/errors';
+import { AGGREGATE_GROUP_BY, DIMENSIONS } from './aggregate';
 
 // Schema introspection endpoint (REQUIREMENTS.md §5.4 GET /analytics/schema).
 // Returns the full data model so an agent with no prior knowledge can discover
 // every product, event type, dimension, property key, time range, and the other
-// four query endpoints. Unlike the other endpoints it takes no common params
+// query endpoints. Unlike the other endpoints it takes no common params
 // (§5.3). The property_keys scan is a full-table jsonb_object_keys pass, so it is
 // cached in memory and refreshed on a TTL to keep it off the request hot path.
 
 const DEFAULT_PROPERTY_KEYS_TTL_MS = 600_000; // 10 minutes (§5.4)
-
-/** The five queryable dimensions (REQUIREMENTS.md §5.4 schema.dimensions). */
-const DIMENSIONS = ['product_id', 'event_type', 'platform', 'user_id', 'visitor_token'] as const;
 
 export interface SchemaHandlerOptions {
   /** API mount prefix, used to render the endpoints[].path values. */
@@ -87,6 +85,7 @@ export function createSchemaHandler(sql: Sql, opts: SchemaHandlerOptions): Handl
         event_types,
         platforms: platformRows.map((r) => r.platform),
         dimensions: [...DIMENSIONS],
+        aggregate_group_by: [...AGGREGATE_GROUP_BY],
         property_keys: await propertyKeys(),
         time_range: { earliest: range?.earliest ?? null, latest: range?.latest ?? null },
         endpoints,
@@ -129,6 +128,11 @@ function buildEndpoints(
       method: 'GET',
       path: `${basePath}/events`,
       description: 'Filtered event stream with pagination',
+    },
+    journeys: {
+      method: 'GET',
+      path: `${basePath}/journeys`,
+      description: 'Page paths, entries, exits and visitor journeys',
     },
     aggregate: {
       method: 'GET',

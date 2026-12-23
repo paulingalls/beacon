@@ -16,7 +16,7 @@ With the server running locally and QUERY_TOKEN exported in the agent shell:
 curl --fail -H "Authorization: Bearer $QUERY_TOKEN" http://localhost:8080/analytics/schema
 ```
 
-The GET routes `/schema`, `/events`, `/aggregate`, `/funnel` and `/attribution` accept
+The GET routes `/schema`, `/events`, `/aggregate`, `/funnel`, `/attribution` and `/journeys` accept
 the query token and share the existing query limiter. MCP is served at `/analytics/mcp` with the same read gate and query limiter.
 
 ## Claude Code over MCP
@@ -33,9 +33,16 @@ For a local server use `http://localhost:8080/analytics/mcp`. Keep the single qu
 Claude Code then stores the variable reference, not the token. For Cordelia, use its
 own server's URL. Each deployment serves every product in its own database; its query token reads all of them. OAuth is not supported.
 
-The four tools are `schema`, `aggregate`, `funnel`, and `attribution`; they return
-the matching GET endpoint JSON. Attribution currently covers short-link clicks only.
-There is no raw events or journeys tool. Parameters follow GET query semantics;
+The six tools are `schema`, `aggregate`, `funnel`, `attribution`, `journeys`, and `short_links`; they return
+the matching GET endpoint JSON. Attribution covers view-event UTM properties and short-link clicks, reporting clicks, distinct visitors and identified conversions.
+There is no raw events tool. Parameters follow GET query semantics;
 `window` is an integer in seconds. Endpoint validation errors are tool errors with
 the original message; wrong JSON types can instead produce protocol validation
 errors. Every MCP HTTP request consumes the shared query quota, including discovery.
+
+Root `GET /short` also accepts the query bearer and shares the query quota.
+`short_links` accepts only `product_id`, integer `limit`, and `cursor`; it returns
+GET /short's query-token projection even for admin MCP credentials. See the
+[list contract](./requirements/events-and-shortener.md#get-short--list-short-links)
+for paging and fields. Listed destinations are trimmed, but anyone holding the query token
+can open a listed link and see its full destination, so never put a credential in one.

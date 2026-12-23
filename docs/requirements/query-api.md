@@ -2,7 +2,7 @@
 
 ### 5.1 Authentication
 
-All five read endpoints accept the host's `isAdmin(c)` predicate or the optional
+All six read endpoints accept the host's `isAdmin(c)` predicate or the optional
 `queryToken` bearer (`QUERY_TOKEN` in the deployed host). The query token reads every
 product in its deployment and shares the existing query limiter. Unset or empty
 disables it. Other bearers receive `403`. The host rejects a nonempty QUERY_TOKEN
@@ -54,6 +54,7 @@ No query parameters. Returns the full data model for agent introspection.
         }
     ],
     "platforms": ["web", "ios", "android"],
+    "aggregate_group_by": ["product_id", "event_type", "platform", "user_id", "visitor_token", "day", "hour", "week", "month", "page"],
     "dimensions": ["product_id", "event_type", "platform", "user_id", "visitor_token"],
     "property_keys": {
         "clipcast": {
@@ -69,6 +70,7 @@ No query parameters. Returns the full data model for agent introspection.
         "events": { "method": "GET", "path": "/analytics/events", "description": "Filtered event stream with pagination" },
         "aggregate": { "method": "GET", "path": "/analytics/aggregate", "description": "Counts and uniques grouped by dimension" },
         "funnel": { "method": "GET", "path": "/analytics/funnel", "description": "Conversion rates through event sequences" },
+        "journeys": { "method": "GET", "path": "/analytics/journeys", "description": "Page paths, entries, exits and visitor journeys" },
         "attribution": { "method": "GET", "path": "/analytics/attribution", "description": "Campaign and source performance" }
     }
 }
@@ -121,7 +123,7 @@ Cursor-based pagination using `event_id`. Events are returned in reverse chronol
 |---|---|---|---|
 | `event_type` | `string` | all | Filter by event type |
 | `metric` | `string` | `count` | `count`, `unique_users`, `unique_visitors` |
-| `group_by` | `string` | none | Dimension to group by (see §5.3 common dims + `day`, `hour`, `week`, `month`) |
+| `group_by` | `string` | none | Dimension to group by (see §5.3 common dims + `day`, `hour`, `week`, `month`, `page`) |
 
 **Response (ungrouped):**
 
@@ -149,6 +151,13 @@ Cursor-based pagination using `event_id`. Events are returned in reverse chronol
 ```
 
 Time-based groupings (`day`, `hour`, `week`, `month`) use `date_trunc` in Postgres. Dimension groupings return the top 100 groups by value, descending.
+
+For `group_by=page`, keys are `properties.screen` on `screen_view` and
+`properties.path` on `page_view`. Other event types and missing or empty page
+names are excluded. Groups rank by the requested metric (top 100, key breaks ties).
+Only page groups also carry numeric `unique_visitors`, computed in the same query
+for every metric using distinct `COALESCE(user_id, visitor_token)`; absent identities
+do not count as visitors.
 
 #### `GET /analytics/funnel`
 
@@ -192,15 +201,45 @@ Funnel logic: for each user (or visitor_token if unauthenticated), check if they
     "group_by": "utm_source",
     "conversion_event": "signup",
     "groups": [
-        { "key": "google", "clicks": 5000, "conversions": 600, "conversion_rate": 0.12 },
-        { "key": "twitter", "clicks": 3000, "conversions": 180, "conversion_rate": 0.06 },
-        { "key": "direct", "clicks": 8000, "conversions": 400, "conversion_rate": 0.05 }
+        { "key": "google", "clicks": 5000, "visitors": 4000, "conversions": 600, "conversion_rate": 0.12 },
+        { "key": "twitter", "clicks": 3000, "visitors": 2500, "conversions": 180, "conversion_rate": 0.06 },
+        { "key": "direct", "clicks": 8000, "visitors": 7000, "conversions": 400, "conversion_rate": 0.05 }
     ],
     "filters": { "product_id": "clipcast", "after": "2026-03-01T00:00:00Z" }
 }
 ```
 
 `channel` grouping is a derived dimension that buckets sources into categories: `paid`, `organic`, `social`, `referral`, `direct`, `email`. Mapping is configurable via `channelMapping` config.
+
+Attribution groups count every event carrying the grouping key as a click. `visitors` counts distinct `COALESCE(user_id, visitor_token)`; events with neither identity add clicks only. Conversions count distinct identified users in the group who fired the conversion event in the product/time scope, even when that event has no attribution. `conversion_rate` remains conversions divided by clicks.
+
+#### `GET /analytics/journeys`
+
+Requires the read credential. Common product, time and platform filters apply before
+sessionization, cutting journeys at window edges. Uses the same page definition as
+`aggregate?group_by=page`: nonempty `page_view.properties.path` or
+`screen_view.properties.screen`. Other events do not extend a journey. Consecutive
+pages (including reloads) belong together within one product and
+`COALESCE(user_id, visitor_token)` until a gap strictly greater than 30 minutes.
+`POST /identify` backfills earlier events: the trail across login becomes one
+journey after identify, and stays separate if identify has not run.
+
+Optional `utm_campaign` keeps complete journeys with any matching page attribution;
+optional `user_id` and `visitor_token` select journeys with matching pages (both
+must match when supplied). Blank filters are absent.
+
+Returns `paths: [{pages: string[], journeys: number}]`, `entries` and `exits`
+(each `[{page, journeys}]`), `total_journeys`, `excluded_page_events`, and `filters`.
+The three rankings return the top 100, descending by count with lexical ties;
+`total_journeys` counts all selected journeys. Unidentified valid pages are excluded
+and counted in the common scope, narrowed by campaign; under identity filters the
+exclusion count is zero. Filters echo the resolved start, product and supplied
+identity/campaign filters.
+
+Only an identity filter adds `journeys: [{product_id, pages: [{page, timestamp}]}]`,
+ordered by product, start timestamp and first event ID. Pages order by timestamp
+then event ID. No identity, IP hash, user agent or context appears in journey detail.
+The MCP `journeys` tool accepts the same filters and returns the same JSON.
 
 ### 5.5 Error Format
 
@@ -210,7 +249,7 @@ All error responses follow this shape:
 {
     "error": {
         "code": "INVALID_PARAMETER",
-        "message": "Parameter 'group_by' must be one of: product_id, event_type, platform, user_id, day, hour, week, month",
+        "message": "Parameter 'group_by' must be one of: product_id, event_type, platform, user_id, visitor_token, day, hour, week, month, page",
         "parameter": "group_by"
     }
 }
@@ -221,4 +260,3 @@ Error codes: `INVALID_PARAMETER`, `MISSING_PARAMETER`, `RATE_LIMITED`, `UNAUTHOR
 HTTP status codes: `400` for invalid/missing params, `403` for unauthorized, `429` for rate limited, `500` for internal errors.
 
 ---
-

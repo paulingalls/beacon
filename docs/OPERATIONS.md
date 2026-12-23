@@ -476,3 +476,21 @@ ignores the body-asserted `user_id`/`context` and falls back to the anonymous pa
 | Port | `8080` (behind Caddy) |
 | DB | `beacon_prod` on `simplyhuman-db` (VPC private host, `sslmode=require`) |
 | Autodeploy | merge to `main` → `.github/workflows/deploy.yml` |
+
+## Credit campaign visits recorded before release
+
+One-time and attended; it never runs on deploy. Preview first (no `--apply` changes nothing):
+
+```bash
+sudo -u beacon -H bash <<'APP'
+set -eo pipefail
+cd /home/beacon/app
+set -a
+. /home/beacon/.env.production
+set +a
+/home/beacon/.bun/bin/bun --no-env-file run apps/server/src/storage/backfillAttribution.ts
+APP
+```
+
+Get the owner's approval of the per-product counts, then repeat with `--apply` appended, and
+preview again expecting `Total: 0`. It fills only blank campaigns. After an error, rerun `--apply`.

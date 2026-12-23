@@ -12,6 +12,7 @@ import type { BeaconConfig } from '../types';
 import type { IpPolicy } from '../visitors/ipSalt';
 import { scrubReferrerContext } from '../visitors/referrer';
 import { verifyTrustedBearer } from './auth';
+import { campaignAttribution } from './campaign';
 import { errorResponse } from './errors';
 import { applyRateLimit, RateLimiter } from './rateLimit';
 
@@ -308,6 +309,7 @@ function toEvent(
     ? (validShortString(raw.visitor_token, MAX_VISITOR_TOKEN_LENGTH) ?? shared.visitorToken)
     : shared.visitorToken;
 
+  const attribution = campaignAttribution(eventType, properties);
   const timestamp = parseTimestamp(raw.timestamp);
   return {
     productId: shared.productId,
@@ -317,6 +319,7 @@ function toEvent(
     visitorToken,
     platform: shared.platform,
     properties,
+    ...(Object.keys(attribution).length ? { attribution } : {}),
     context,
   };
 }
