@@ -148,13 +148,15 @@ test.skipIf(!TEST_DB)(
       );
       expect(scoped.body.periods).toEqual([period('2026-10-01', 1, group(null, 1, 1))]);
       for (let i = 0; i < 101; i++) await insert(`rank-${i}`, `rank-${String(i).padStart(3, '0')}`);
+      await insert('popular', 'rank-100');
       const ranked = (await read('&interval=week')).body.periods.at(-1);
-      expect(ranked.visitors).toBe(103);
+      expect(ranked.visitors).toBe(104);
       expect(ranked.groups).toHaveLength(101);
       expect(ranked.groups.at(-1)).toEqual(group(null, 1, 2));
-      expect(ranked.groups.slice(0, 100).map((g: { key: string }) => g.key)).toEqual(
-        Array.from({ length: 100 }, (_, i) => `rank-${String(i).padStart(3, '0')}`),
-      );
+      expect(ranked.groups.slice(0, 100).map((g: { key: string }) => g.key)).toEqual([
+        'rank-100',
+        ...Array.from({ length: 99 }, (_, i) => `rank-${String(i).padStart(3, '0')}`),
+      ]);
     } finally {
       server.stop(true);
       await beacon.shutdown();
