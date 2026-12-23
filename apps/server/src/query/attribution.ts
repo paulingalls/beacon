@@ -179,7 +179,7 @@ export function createAttributionHandler(sql: Sql, opts: AttributionHandlerOptio
  * Postgres rejects a CASE with no WHEN, so an empty/unconfigured mapping
  * collapses to the constant `'other'` — every attributed source buckets there.
  */
-function channelCaseExpr(sql: Sql, mapping: Record<string, string[]>) {
+export function channelCaseExpr(sql: Sql, mapping: Record<string, string[]>) {
   const entries = Object.entries(mapping).filter(([, sources]) => sources && sources.length > 0);
   if (entries.length === 0) return sql`'other'`;
   let expr = sql`CASE`;
