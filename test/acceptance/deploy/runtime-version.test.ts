@@ -31,8 +31,14 @@ test('service ignores planted dotenv and preserves its explicit environment', ()
   }
 });
 
-for (const failure of ['mismatched runtime', 'missing pin', 'failed migration', 'failed install']) {
-  test(`deploy stopped by ${failure} restores the previous commit without a restart`, async () => {
+for (const failure of [
+  'mismatched runtime',
+  'missing pin',
+  'failed migration',
+  'failed install',
+  'success',
+]) {
+  test(`deploy runtime: ${failure}`, async () => {
     const dir = mkdtempSync(join(tmpdir(), 'beacon-runtime-'));
     const app = join(dir, 'app');
     const calls = join(dir, 'calls');
@@ -43,7 +49,9 @@ for (const failure of ['mismatched runtime', 'missing pin', 'failed migration', 
       port: 0,
       fetch(req) {
         requests.push(new URL(req.url).pathname);
-        return new Response('missing', { status: 404 });
+        return new Response('health', {
+          status: new URL(req.url).pathname === '/health' ? 200 : 404,
+        });
       },
     });
     const git = (...args: string[]) =>
@@ -63,7 +71,7 @@ for (const failure of ['mismatched runtime', 'missing pin', 'failed migration', 
       writeFileSync(join(app, 'bunfig.toml'), `[install]\nregistry = "${registry.url}trusted/"\n`);
       writeFileSync(
         join(app, 'apps/server/src/storage/migrate.ts'),
-        `await Bun.write(process.env.PROBE!, JSON.stringify([process.env.PLANTED, process.env.EXPLICIT])); process.exit(1);`,
+        `await Bun.write(process.env.PROBE!, JSON.stringify([process.env.PLANTED, process.env.EXPLICIT])); process.exit(${failure === 'success' ? 0 : 1});`,
       );
       git('add', '.');
       git('commit', '-qm', 'previous');
@@ -86,6 +94,7 @@ for (const failure of ['mismatched runtime', 'missing pin', 'failed migration', 
       writeFileSync(join(app, 'next.txt'), 'next\n');
       git('add', '.');
       git('commit', '-qm', 'next');
+      const next = git('rev-parse', 'HEAD');
       writeFileSync(
         join(app, '.env.local'),
         `PLANTED=dotenv\nBUN_CONFIG_REGISTRY=${registry.url}planted/\n`,
@@ -105,6 +114,7 @@ for (const failure of ['mismatched runtime', 'missing pin', 'failed migration', 
           ...process.env,
           NODE_ENV: 'production',
           APP_DIR: app,
+          HEALTH_URL: `${registry.url}health`,
           BUN: bun,
           CALLS: calls,
           PROBE: probe,
@@ -120,6 +130,16 @@ for (const failure of ['mismatched runtime', 'missing pin', 'failed migration', 
         new Response(p.stdout).text(),
       ]);
       const log = existsSync(calls) ? readFileSync(calls, 'utf8') : '';
+      if (failure === 'success') {
+        expect(code, stderr).toBe(0);
+        expect(git('rev-parse', 'HEAD')).toBe(next);
+        expect(log).toContain(
+          'bun --no-env-file install --frozen-lockfile --production --ignore-scripts',
+        );
+        expect(JSON.parse(readFileSync(probe, 'utf8'))).toEqual([null, 'operator']);
+        expect(log).toContain('sudo systemctl restart');
+        return;
+      }
       expect(code, stderr).toBe(3);
       expect(git('rev-parse', 'HEAD')).toBe(prev);
       expect(log).not.toContain('sudo');
