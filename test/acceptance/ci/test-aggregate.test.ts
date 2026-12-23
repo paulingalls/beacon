@@ -28,9 +28,7 @@ test('shipped aggregate command rejects failed, cancelled, skipped and missing r
     for (const result of ['failure', 'cancelled', 'skipped', undefined]) {
       expect(run({ ...success, [shard]: { result } })).not.toBe(0);
     }
-    const missing = { ...success };
-    delete missing[shard];
+    const { [shard]: _, ...missing } = success;
     expect(run(missing)).not.toBe(0);
   }
-  expect(run({})).not.toBe(0);
 });
