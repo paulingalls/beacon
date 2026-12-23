@@ -57,6 +57,7 @@ test('MCP discovery, endpoint errors, authorization and shared quota over HTTP',
       'aggregate',
       'attribution',
       'funnel',
+      'journeys',
       'schema',
     ]);
     expect(tools.find((tool) => tool.name === 'attribution')?.description).toBe(
@@ -125,7 +126,7 @@ import { runMigrations } from '../../apps/server/src/storage/migrate';
 import { registerDbCoverageGuard, TEST_DB } from '../../apps/server/test/dbGuard';
 
 registerDbCoverageGuard();
-test.skipIf(!TEST_DB)('all four tools equal seeded GET results with capture enabled', async () => {
+test.skipIf(!TEST_DB)('all tools equal seeded GET results with capture enabled', async () => {
   const sql = createDb({ connectionString: TEST_DB as string });
   await runMigrations(sql);
   const products = ['mcp-a', 'mcp-b'] as const;
@@ -161,6 +162,7 @@ test.skipIf(!TEST_DB)('all four tools equal seeded GET results with capture enab
         requestInit: { headers: { Authorization: 'Bearer query-test' } },
       }),
     );
+    await sql`INSERT INTO beacon_events (product_id,event_type,timestamp,user_id,visitor_token,properties,attribution) VALUES ('mcp-a','page_view','2026-03-01','mcp-a','mcp-visitor','{"path":"/signup"}','{"utm_campaign":"spring"}')`;
     const common = {
       product_id: products[0],
       after: '2026-03-01T00:00:00Z',
@@ -168,6 +170,10 @@ test.skipIf(!TEST_DB)('all four tools equal seeded GET results with capture enab
     };
     for (const [name, args] of [
       ['schema', {}],
+      ['journeys', common],
+      ['journeys', { ...common, user_id: 'mcp-a' }],
+      ['journeys', { ...common, visitor_token: 'mcp-visitor' }],
+      ['journeys', { ...common, utm_campaign: 'spring' }],
       ['aggregate', { ...common, group_by: 'event_type' }],
       ['funnel', { ...common, steps: 'view,signup', window: 3600 }],
       ['attribution', { ...common, group_by: 'channel' }],

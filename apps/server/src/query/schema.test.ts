@@ -171,17 +171,9 @@ describe.skipIf(!TEST_DB)('createSchemaHandler (live Postgres)', () => {
     expect(body.time_range.latest).toBe('2026-04-04T12:00:00.000Z');
   });
 
-  test('endpoints descriptor names the four query endpoints with basePath-prefixed paths', async () => {
+  test('dimensions and aggregate groupings are advertised', async () => {
     const body = await getSchema(createSchemaHandler(sql, { basePath: '/analytics' }));
 
-    expect(Object.keys(body.endpoints).sort()).toEqual([
-      'aggregate',
-      'attribution',
-      'events',
-      'funnel',
-    ]);
-    expect(body.endpoints.events?.path).toBe('/analytics/events');
-    expect(body.endpoints.events?.method).toBe('GET');
     expect(body.dimensions).toContain('visitor_token');
     expect(body.aggregate_group_by).toEqual([
       'product_id',

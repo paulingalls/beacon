@@ -66,7 +66,7 @@ The Beacon server (`apps/server`) is the single writer: it holds the Postgres cr
 | `DATABASE_CA_CERT` | required for managed deployment; optional locally | PEM CA bundle file path, e.g. `/etc/beacon/db-ca.crt`. When set, server and migrations verify the certificate chain and hostname, overriding URL sslmode. Empty, unreadable or invalid PEM fails synchronously naming DATABASE_CA_CERT before Postgres opens. Unset preserves existing local/CI behavior. |
 | `RETENTION_DAYS` | optional | Unset or 0 = disabled. Positive finite decimal days enable pruning; invalid or unrepresentable cutoff values fail startup before resources are created. |
 | `ADMIN_TOKEN` | no | Bearer token gating the dashboard + query API. **Unset ⇒ admin access fails closed (403); QUERY_TOKEN can still authorize reads.** |
-| `QUERY_TOKEN` | optional | Independent read-only bearer for GET `/analytics/schema`, `/analytics/events`, `/analytics/aggregate`, `/analytics/funnel`, `/analytics/attribution`. Reads every product in this deployment. Unset or empty disables it. Must differ from ADMIN_TOKEN and TRUSTED_INGEST_TOKEN; collisions throw at startup naming variables only. |
+| `QUERY_TOKEN` | optional | Independent read-only bearer for GET `/analytics/schema`, `/analytics/events`, `/analytics/aggregate`, `/analytics/funnel`, `/analytics/attribution`, `/analytics/journeys`. Reads every product in this deployment. Unset or empty disables it. Must differ from ADMIN_TOKEN and TRUSTED_INGEST_TOKEN; collisions throw at startup naming variables only. |
 | `TRUSTED_INGEST_TOKEN` | no | Bearer secret authorizing a trusted server-to-server caller to assert per-event `user_id`/context in the ingest body. **Unset ⇒ trusted ingest disabled (anonymous-only).** |
 | `PRODUCT_ID` | no | Fallback `product_id` for events whose batch omits one (default `beacon`). |
 | `PRODUCT_ALLOWLIST` | no | Comma-separated allowlist of accepted `product_id`s. Unset ⇒ accept any. |
@@ -355,6 +355,16 @@ GET /analytics/attribution?product_id=clipcast&after=2026-03-01
 ```
 
 Campaign and source performance breakdown with conversion data.
+
+### Journeys
+
+```
+GET /analytics/journeys?product_id=clipcast&utm_campaign=spring&after=2026-03-01
+```
+
+Top page paths, entry and exit pages per 30-minute page session, with a count of unidentified
+page events left out. `user_id` or `visitor_token` adds that visitor's timestamped journeys. A trail
+across login is one journey once `POST /identify` has run. See `docs/requirements/query-api.md` §5.4.
 
 ## Admin dashboard
 

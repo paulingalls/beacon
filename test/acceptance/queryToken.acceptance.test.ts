@@ -8,7 +8,7 @@ import { registerDbCoverageGuard, TEST_DB } from '../../apps/server/test/dbGuard
 registerDbCoverageGuard();
 const query = 'agent-query-secret';
 const window = 'after=2020-01-01&before=2030-01-01';
-const reads = ['schema', 'events', 'aggregate', 'funnel', 'attribution'];
+const reads = ['schema', 'events', 'aggregate', 'funnel', 'attribution', 'journeys'];
 
 for (const counterpart of ['ADMIN_TOKEN', 'TRUSTED_INGEST_TOKEN']) {
   test(`startup rejects QUERY_TOKEN equal to ${counterpart} without leaking it`, async () => {
@@ -42,6 +42,7 @@ describe.skipIf(!TEST_DB)('deployment query credential over a captured socket', 
           VALUES (${product}, 'view', 'query-user', 'query-visitor', '2026-01-01', '{"utm_source":"query-source"}'),
                  (${product}, 'signup', 'query-user', 'query-visitor', '2026-01-02', '{}'),
                  (${product}, 'anonymous', NULL, 'query-anonymous', '2026-01-03', '{}')`;
+        await sql`INSERT INTO beacon_events (product_id,event_type,user_id,timestamp,properties) VALUES (${product},'page_view','query-user','2026-01-01','{"path":"/query"}')`;
         await sql`INSERT INTO beacon_meta (product_id, event_type, count) VALUES (${product}, 'view', 1)
           ON CONFLICT (product_id, event_type) DO UPDATE SET count = 1`;
       }
@@ -79,8 +80,10 @@ describe.skipIf(!TEST_DB)('deployment query credential over a captured socket', 
                 expect(response.status).toBe(200);
                 const body = await response.json();
                 if (name === 'schema') expect(body.products).toContain(product);
-                if (name === 'events') expect(body.events).toHaveLength(3);
-                if (name === 'aggregate') expect(body.value).toBe(3);
+                if (name === 'events') expect(body.events).toHaveLength(4);
+                if (name === 'aggregate') expect(body.value).toBe(4);
+                if (name === 'journeys')
+                  expect(body.paths).toEqual([{ pages: ['/query'], journeys: 1 }]);
                 if (name === 'funnel') expect(body.overall_conversion).toBe(1);
                 if (name === 'attribution')
                   expect(JSON.stringify(body.groups)).toContain('query-source');
