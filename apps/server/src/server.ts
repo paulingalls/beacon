@@ -18,8 +18,9 @@ export interface ServerEnv {
   /** Postgres connection string. Required. */
   DATABASE_URL?: string;
   DATABASE_CA_CERT?: string;
-  /** Bearer token gating the dashboard + query API. Unset ⇒ those surfaces fail closed. */
+  /** Bearer token gating the dashboard + query API. Unset ⇒ admin access fails closed. */
   ADMIN_TOKEN?: string;
+  QUERY_TOKEN?: string;
   /**
    * Bearer secret authorizing a trusted s2s caller to assert per-event user_id/context
    * in the ingest body (M2). Unset ⇒ trusted ingest disabled (anonymous-only, fail-closed).
@@ -47,7 +48,7 @@ export interface ServerEnv {
  * Delegates to apps/server's audited `verifyTrustedBearer` (one constant-time bearer
  * compare for the whole stack): it SHA-256s both sides and timingSafeEqual-compares, and
  * is fail-closed on an unset token — so with no ADMIN_TOKEN every request is non-admin and
- * the dashboard + query API stay unreachable rather than open.
+ * admin access stays disabled.
  */
 function makeIsAdmin(adminToken: string | undefined): (c: Context) => boolean {
   return (c) => verifyTrustedBearer(c.req.header('authorization'), adminToken);
@@ -96,6 +97,12 @@ function parseRetentionDays(raw: string | undefined): number | undefined {
  * its own content pages, so it would only log noise.
  */
 export function buildServer(env: ServerEnv): { app: Hono; beacon: Beacon } {
+  if (env.QUERY_TOKEN && env.QUERY_TOKEN === env.ADMIN_TOKEN) {
+    throw new Error('[server] QUERY_TOKEN must differ from ADMIN_TOKEN');
+  }
+  if (env.QUERY_TOKEN && env.QUERY_TOKEN === env.TRUSTED_INGEST_TOKEN) {
+    throw new Error('[server] QUERY_TOKEN must differ from TRUSTED_INGEST_TOKEN');
+  }
   const connectionString = env.DATABASE_URL;
   if (!connectionString) {
     throw new Error('[server] DATABASE_URL is required');
@@ -118,6 +125,7 @@ export function buildServer(env: ServerEnv): { app: Hono; beacon: Beacon } {
     productId: env.PRODUCT_ID ?? 'beacon',
     postgres: { connectionString, caCertPath: env.DATABASE_CA_CERT },
     isAdmin: makeIsAdmin(env.ADMIN_TOKEN),
+    queryToken: env.QUERY_TOKEN,
     trustedIngestToken: env.TRUSTED_INGEST_TOKEN,
     basePath: env.BASE_PATH ?? '/analytics',
     shortDomain: env.SHORT_DOMAIN,

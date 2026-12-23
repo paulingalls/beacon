@@ -70,7 +70,7 @@ Rate limited: 10 requests per minute per IP (unauthenticated) or per user ID (au
 
 #### `POST /short` — Create a short link
 
-Protected by the same `isAdmin` check as the query API.
+Protected by the admin-only `isAdmin` check. The query token is refused.
 
 **Request body:**
 

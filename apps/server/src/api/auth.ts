@@ -4,10 +4,6 @@ import type { Context, MiddlewareHandler } from 'hono';
 
 import { errorResponse } from './errors';
 
-// Admin gate for the query API (REQUIREMENTS.md §5.1). Every query endpoint
-// mounts this ahead of its handler; a non-admin caller gets a §5.5 UNAUTHORIZED
-// 403 and the downstream handler never runs.
-
 export interface AdminGateOptions {
   /**
    * Decide whether the request is from an admin. Host-supplied; a missing
@@ -49,6 +45,15 @@ function isAdmin(c: Context, opts: AdminGateOptions): boolean {
 export function adminGate(opts: AdminGateOptions): MiddlewareHandler {
   return async (c, next) => {
     if (!isAdmin(c, opts)) return errorResponse(c, 'UNAUTHORIZED', 'admin access required');
+    await next();
+  };
+}
+
+export function queryGate(opts: AdminGateOptions & { queryToken?: string }): MiddlewareHandler {
+  return async (c, next) => {
+    if (!verifyTrustedBearer(c.req.header('authorization'), opts.queryToken) && !isAdmin(c, opts)) {
+      return errorResponse(c, 'UNAUTHORIZED', 'admin or query bearer required');
+    }
     await next();
   };
 }

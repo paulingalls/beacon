@@ -131,6 +131,7 @@ interface BeaconConfig {
 
     // Auth callbacks
     getUserId?: (c: Context) => string | null;      // default: () => null
+    queryToken?: string;                          // optional deployment-wide read bearer
     isAdmin?: (c: Context) => boolean;              // default: () => false
 
     // Routing
