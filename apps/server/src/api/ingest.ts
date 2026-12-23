@@ -8,6 +8,7 @@ import {
 } from '@pi-innovations/beacon-sdk';
 import { honoRequest } from '@pi-innovations/beacon-sdk/hono';
 import type { Context, Handler } from 'hono';
+import { UTM_KEYS } from '../query/attribution';
 import type { BeaconConfig } from '../types';
 import type { IpPolicy } from '../visitors/ipSalt';
 import { scrubReferrerContext } from '../visitors/referrer';
@@ -23,6 +24,7 @@ import { applyRateLimit, RateLimiter } from './rateLimit';
 const MAX_EVENTS_PER_REQUEST = 100;
 const MAX_PRODUCT_ID_LENGTH = 100;
 const MAX_VISITOR_TOKEN_LENGTH = 100;
+const MAX_UTM_VALUE_LENGTH = 200;
 const MAX_USER_ID_LENGTH = 100;
 const MAX_PROPERTIES_BYTES = 10 * 1024;
 const MAX_CONTEXT_BYTES = 10 * 1024;
@@ -308,6 +310,19 @@ function toEvent(
     ? (validShortString(raw.visitor_token, MAX_VISITOR_TOKEN_LENGTH) ?? shared.visitorToken)
     : shared.visitorToken;
 
+  const attribution: Record<string, string> = {};
+  if (eventType === 'page_view' || eventType === 'screen_view') {
+    for (const key of UTM_KEYS) {
+      const value = properties[key];
+      if (
+        typeof value === 'string' &&
+        value.trim() !== '' &&
+        value.length <= MAX_UTM_VALUE_LENGTH
+      ) {
+        attribution[key] = value;
+      }
+    }
+  }
   const timestamp = parseTimestamp(raw.timestamp);
   return {
     productId: shared.productId,
@@ -317,6 +332,7 @@ function toEvent(
     visitorToken,
     platform: shared.platform,
     properties,
+    ...(Object.keys(attribution).length ? { attribution } : {}),
     context,
   };
 }
