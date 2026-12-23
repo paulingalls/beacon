@@ -73,7 +73,7 @@ test('MCP discovery, endpoint errors, authorization and shared quota over HTTP',
         { headers: { Authorization: 'Bearer query-test' } },
       );
       expect(result.isError).toBe(true);
-      expect(JSON.parse((result.content as { text: string }[])[0]!.text)).toEqual(
+      expect(JSON.parse((result.content as [{ text: string }])[0].text)).toEqual(
         await response.json(),
       );
     }
@@ -96,13 +96,13 @@ import { registerDbCoverageGuard, TEST_DB } from '../../apps/server/test/dbGuard
 
 registerDbCoverageGuard();
 test.skipIf(!TEST_DB)('all four tools equal seeded GET results with capture enabled', async () => {
-  const sql = createDb({ connectionString: TEST_DB! });
+  const sql = createDb({ connectionString: TEST_DB as string });
   await runMigrations(sql);
-  const products = ['mcp-a', 'mcp-b'];
+  const products = ['mcp-a', 'mcp-b'] as const;
   const beacon = createBeacon({
     productId: 'mcp-capture',
     basePath: '/custom',
-    postgres: { connectionString: TEST_DB! },
+    postgres: { connectionString: TEST_DB as string },
     queryToken: 'query-test',
     channelMapping: { paid: ['google'] },
     flushInterval: 60000,
@@ -120,10 +120,10 @@ test.skipIf(!TEST_DB)('all four tools equal seeded GET results with capture enab
       for (const [event, time] of [
         ['view', '2026-03-01T00:00:00Z'],
         ['signup', '2026-03-01T00:01:00Z'],
-      ]) {
+      ] as const) {
         await sql`INSERT INTO beacon_events (product_id,event_type,timestamp,user_id,attribution,properties)
-          VALUES (${product},${event!},${time!},${product},'{"utm_source":"google"}','{"page":"home"}')`;
-        await sql`INSERT INTO beacon_meta (product_id,event_type,count) VALUES (${product},${event!},1)`;
+          VALUES (${product},${event},${time},${product},'{"utm_source":"google"}','{"page":"home"}')`;
+        await sql`INSERT INTO beacon_meta (product_id,event_type,count) VALUES (${product},${event},1)`;
       }
     }
     await client.connect(
@@ -132,7 +132,7 @@ test.skipIf(!TEST_DB)('all four tools equal seeded GET results with capture enab
       }),
     );
     const common = {
-      product_id: products[0]!,
+      product_id: products[0],
       after: '2026-03-01T00:00:00Z',
       before: '2026-03-02T00:00:00Z',
     };
@@ -159,7 +159,7 @@ test.skipIf(!TEST_DB)('all four tools equal seeded GET results with capture enab
               ? 'signup'
               : 'overall_conversion',
       );
-      expect(JSON.parse((result.content as { text: string }[])[0]!.text)).toEqual(data);
+      expect(JSON.parse((result.content as [{ text: string }])[0].text)).toEqual(data);
     }
   } finally {
     await client.close();
