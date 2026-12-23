@@ -479,8 +479,7 @@ ignores the body-asserted `user_id`/`context` and falls back to the anonymous pa
 
 ## Credit campaign visits recorded before release
 
-This is an attended, one-time operator command, separate from deploy and migrations.
-Keep the service available. Load the production environment and preview:
+One-time and attended; it never runs on deploy. Preview first (no `--apply` changes nothing):
 
 ```bash
 sudo -u beacon -H bash <<'APP'
@@ -489,21 +488,9 @@ cd /home/beacon/app
 set -a
 . /home/beacon/.env.production
 set +a
-/home/beacon/.bun/bin/bun --no-env-file run backfill:attribution
+/home/beacon/.bun/bin/bun --no-env-file run apps/server/src/storage/backfillAttribution.ts
 APP
 ```
 
-Show Paul the per-product counts and total; obtain approval of those counts before
-applying. Repeat the block with the final command changed to:
-
-```bash
-/home/beacon/.bun/bin/bun --no-env-file run backfill:attribution --apply
-```
-
-Compare the printed applied counts with the approved preview. Then repeat the
-preview block and require `Total: 0`. These are separate executions: concurrent
-writes can change counts. Only empty attribution on page and screen views with
-valid campaign properties is filled; properties remain unchanged. Each batch
-commits separately. A database error exits nonzero; earlier committed batches
-survive, and rerunning `--apply` completes the remaining eligible rows. A failed
-run reports failure rather than successful totals.
+Get the owner's approval of the per-product counts, then repeat with `--apply` appended, and
+preview again expecting `Total: 0`. It fills only blank campaigns. After an error, rerun `--apply`.
