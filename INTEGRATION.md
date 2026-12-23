@@ -145,7 +145,7 @@ For a SPA on another origin, set the Beacon server's `CORS_ORIGINS=https://vodsh
 
 Listed origins receive `Access-Control-Allow-Credentials: true` because native `sendBeacon` sends with credentials mode include. Beacon sets and reads no cookies; received cookies are ignored. Never give the browser the trusted ingest bearer; preflight permits only `content-type` and `x-app-context`.
 
-A browser SPA reports events with the client SDK, posting to the deployed Beacon's `POST /events`. The optional web wrapper flushes on `visibilitychange → hidden` and delivers the final batch via `navigator.sendBeacon` on `beforeunload`. Like the React Native wrapper it takes an injected `web` bindings object (`{ document, window, navigator }`) and uses no cookies or storage:
+A browser SPA reports events with the client SDK, posting to the deployed Beacon's `POST /events`. The optional web wrapper flushes on `visibilitychange → hidden` using keepalive for bodies of at most 20,000 characters (ordinary fetch for larger bodies). It sends queued events via `navigator.sendBeacon` on `pagehide`, with `beforeunload` as a fallback. Delivery is best effort. Like the React Native wrapper it takes an injected `web` bindings object (`{ document, window, navigator }`) and uses no cookies or storage:
 
 ```typescript
 import { useBeaconWeb } from '@pi-innovations/beacon-client/web';

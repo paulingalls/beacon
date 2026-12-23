@@ -224,7 +224,7 @@ interface BeaconEvent {
 
 - React Native wrapper hooks into `AppState` to flush on background and track an `app_foreground` marker on resume (it never resets the client; unsent events survive a foreground)
 - Populates device context automatically (OS, device model, screen dimensions) via React Native APIs
-- Web wrapper (optional) hooks into `visibilitychange` and `beforeunload`
+- Web wrapper (optional) flushes on hidden `visibilitychange` (keepalive for bodies ≤ 20,000 characters) and sends queued events via sendBeacon on `pagehide`, with `beforeunload` as a fallback
 
 ---
 

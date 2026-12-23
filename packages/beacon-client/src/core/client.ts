@@ -226,7 +226,13 @@ export class BeaconClient {
       ...(this.config.getHeaders?.() ?? {}),
     };
     try {
-      const res = await this.fetchFn(this.config.endpoint, { method: 'POST', headers, body });
+      // Keepalive has a 64 KiB in-flight cap; each UTF-16 code unit uses at most 3 UTF-8 bytes.
+      const res = await this.fetchFn(this.config.endpoint, {
+        method: 'POST',
+        headers,
+        body,
+        keepalive: body.length <= 20_000,
+      });
       if (res.ok) {
         await this.notifySent(batch, res);
         return { kind: 'sent' };
