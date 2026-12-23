@@ -8,35 +8,42 @@ import { registerDbCoverageGuard, TEST_DB } from '../../apps/server/test/dbGuard
 
 registerDbCoverageGuard();
 
-describe.skipIf(!TEST_DB)('browser ingest through native transports', () => {
-  test('normal flush and navigation unload persist across origins with default capture', async () => {
-    const sql = createDb({ connectionString: TEST_DB as string });
-    const product = 'browser-ingest-cors';
-    let endpoint = '';
-    const modules = new Map<string, string>();
-    for (const [name, entry] of [
-      ['client', 'index'],
-      ['web', 'platform/web'],
-    ]) {
-      const result = await Bun.build({
-        entrypoints: [`packages/beacon-client/src/${entry}.ts`],
-        target: 'browser',
-      });
-      expect(result.success).toBe(true);
-      modules.set(`/${name}.js`, await (result.outputs[0] as Bun.BuildArtifact).text());
-    }
-    const pageServer = Bun.serve({
-      port: 0,
-      hostname: '127.0.0.1',
-      fetch(req) {
-        const path = new URL(req.url).pathname;
-        if (modules.has(path))
-          return new Response(modules.get(path), {
-            headers: { 'content-type': 'text/javascript' },
-          });
-        if (path === '/away') return new Response('away');
-        return new Response(
-          `<script type="module">
+async function withBrowserIngest(
+  run: (fixture: {
+    origin: string;
+    endpoint: string;
+    beacon: ReturnType<typeof buildServer>['beacon'];
+    incoming: { method: string; appContext: boolean }[];
+  }) => Promise<void>,
+  beforeRequest: (req: Request) => Promise<void> = async () => {},
+) {
+  const sql = createDb({ connectionString: TEST_DB as string });
+  const product = 'browser-ingest-cors';
+  let endpoint = '';
+  const modules = new Map<string, string>();
+  for (const [name, entry] of [
+    ['client', 'index'],
+    ['web', 'platform/web'],
+  ]) {
+    const result = await Bun.build({
+      entrypoints: [`packages/beacon-client/src/${entry}.ts`],
+      target: 'browser',
+    });
+    expect(result.success).toBe(true);
+    modules.set(`/${name}.js`, await (result.outputs[0] as Bun.BuildArtifact).text());
+  }
+  const pageServer = Bun.serve({
+    port: 0,
+    hostname: '127.0.0.1',
+    fetch(req) {
+      const path = new URL(req.url).pathname;
+      if (modules.has(path))
+        return new Response(modules.get(path), {
+          headers: { 'content-type': 'text/javascript' },
+        });
+      if (path === '/away') return new Response('away');
+      return new Response(
+        `<script type="module">
         import { BeaconClient } from '/client.js';
         import { useBeaconWeb } from '/web.js';
         const client = new BeaconClient({ endpoint: '${endpoint}', productId: '${product}',
@@ -46,36 +53,52 @@ describe.skipIf(!TEST_DB)('browser ingest through native transports', () => {
         window.client = client;
         window.ready = true;
       </script>`,
-          { headers: { 'content-type': 'text/html' } },
-        );
-      },
-    });
-    const origin = `http://127.0.0.1:${pageServer.port}`;
-    const { app, beacon } = buildServer({
-      DATABASE_URL: TEST_DB,
-      PRODUCT_ID: product,
-      ADMIN_TOKEN: 'browser-admin',
-      CORS_ORIGINS: origin,
-    } as ServerEnv);
-    const host = new Hono();
-    host.use('*', beacon.middleware());
-    host.route('/', app);
-    const incoming: { method: string; appContext: boolean }[] = [];
-    const ingest = Bun.serve({
-      port: 0,
-      hostname: '127.0.0.1',
-      async fetch(req) {
-        if (new URL(req.url).pathname === '/analytics/events')
-          incoming.push({ method: req.method, appContext: req.headers.has('x-app-context') });
-        return host.fetch(req);
-      },
-    });
-    endpoint = `http://127.0.0.1:${ingest.port}/analytics/events`;
-    try {
-      await runMigrations(sql);
-      await sql`DELETE FROM beacon_events WHERE product_id = ${product}`;
+        { headers: { 'content-type': 'text/html' } },
+      );
+    },
+  });
+  const origin = `http://127.0.0.1:${pageServer.port}`;
+  const { app, beacon } = buildServer({
+    DATABASE_URL: TEST_DB,
+    PRODUCT_ID: product,
+    ADMIN_TOKEN: 'browser-admin',
+    CORS_ORIGINS: origin,
+  } as ServerEnv);
+  const host = new Hono();
+  host.use('*', beacon.middleware());
+  host.route('/', app);
+  const incoming: { method: string; appContext: boolean }[] = [];
+  const ingest = Bun.serve({
+    port: 0,
+    hostname: '127.0.0.1',
+    async fetch(req) {
+      if (new URL(req.url).pathname === '/analytics/events')
+        incoming.push({ method: req.method, appContext: req.headers.has('x-app-context') });
+      await beforeRequest(req);
+      return host.fetch(req);
+    },
+  });
+  endpoint = `http://127.0.0.1:${ingest.port}/analytics/events`;
+  try {
+    await runMigrations(sql);
+    await sql`DELETE FROM beacon_events WHERE product_id = ${product}`;
+    await run({ origin, endpoint, beacon, incoming });
+  } finally {
+    pageServer.stop(true);
+    ingest.stop(true);
+    await beacon.shutdown();
+    await sql`DELETE FROM beacon_events WHERE product_id = ${product}`;
+    await sql`DELETE FROM beacon_meta WHERE product_id = ${product}`;
+    await closeDb(sql);
+  }
+}
+
+describe.skipIf(!TEST_DB)('browser ingest through native transports', () => {
+  test('normal flush and navigation unload persist across origins with default capture', async () => {
+    await withBrowserIngest(async ({ origin, endpoint, beacon, incoming }) => {
       const browser = await chromium.launch();
       try {
+        const product = 'browser-ingest-cors';
         const page = await browser.newPage();
         await page.goto(origin);
         await page.waitForFunction('window.ready === true');
@@ -134,13 +157,6 @@ describe.skipIf(!TEST_DB)('browser ingest through native transports', () => {
       } finally {
         await browser.close();
       }
-    } finally {
-      pageServer.stop(true);
-      ingest.stop(true);
-      await beacon.shutdown();
-      await sql`DELETE FROM beacon_events WHERE product_id = ${product}`;
-      await sql`DELETE FROM beacon_meta WHERE product_id = ${product}`;
-      await closeDb(sql);
-    }
+    });
   }, 20000);
 });
