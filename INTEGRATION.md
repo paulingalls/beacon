@@ -356,6 +356,17 @@ GET /analytics/attribution?product_id=clipcast&after=2026-03-01
 
 Campaign and source performance breakdown with conversion data.
 
+### Journeys
+
+```
+GET /analytics/journeys?product_id=clipcast&utm_campaign=spring&after=2026-03-01
+```
+
+Top page paths, entry and exit pages per 30-minute page session, with a count of
+unidentified page events left out. A `user_id` or `visitor_token` filter adds that
+visitor's timestamped journeys. A trail across login is one journey once
+`POST /identify` has run, and two if it has not. Contract: `docs/requirements/query-api.md` §5.4.
+
 ## Admin dashboard
 
 A built-in dashboard is available at `/analytics/dashboard` (configurable). It requires `ADMIN_TOKEN`; `QUERY_TOKEN` is refused. It shows visitor and user counts, top pages, attribution breakdown, a basic conversion funnel, and a product selector for cross-portfolio views. It consumes the same query API endpoints and serves as both a quick-glance tool and a reference implementation.
@@ -488,32 +499,3 @@ events; this endpoint does not coordinate other Beacon instances or prevent futu
 For HTTP `POST /events`, `page_view` and `screen_view` properties may carry `utm_source`, `utm_medium`, `utm_campaign`, `utm_content` and `utm_term`. The server copies nonblank strings of at most 200 characters into attribution, preserving their original values and all properties. Invalid values are omitted without rejecting the event. Other event types do not lift campaign properties. This applies to public and trusted callers.
 
 Attribution responses include `clicks`, distinct `visitors` (user_id when present, otherwise visitor_token), and identified conversions. Events with neither identity count as clicks only. Conversion events need not carry campaign properties; the rate is conversions divided by clicks.
-
-
-#### `GET /analytics/journeys`
-
-Requires the read credential. Common product, time and platform filters apply before
-sessionization, cutting journeys at window edges. Uses the same page definition as
-`aggregate?group_by=page`: nonempty `page_view.properties.path` or
-`screen_view.properties.screen`. Other events do not extend a journey. Consecutive
-pages (including reloads) belong together within one product and
-`COALESCE(user_id, visitor_token)` until a gap strictly greater than 30 minutes.
-`POST /identify` backfills earlier events: the trail across login becomes one
-journey after identify, and stays separate if identify has not run.
-
-Optional `utm_campaign` keeps complete journeys with any matching page attribution;
-optional `user_id` and `visitor_token` select journeys with matching pages (both
-must match when supplied). Blank filters are absent.
-
-Returns `paths: [{pages: string[], journeys: number}]`, `entries` and `exits`
-(each `[{page, journeys}]`), `total_journeys`, `excluded_page_events`, and `filters`.
-The three rankings return the top 100, descending by count with lexical ties;
-`total_journeys` counts all selected journeys. Unidentified valid pages are excluded
-and counted in the common scope, narrowed by campaign; under identity filters the
-exclusion count is zero. Filters echo the resolved start, product and supplied
-identity/campaign filters.
-
-Only an identity filter adds `journeys: [{product_id, pages: [{page, timestamp}]}]`,
-ordered by product, start timestamp and first event ID. Pages order by timestamp
-then event ID. No identity, IP hash, user agent or context appears in journey detail.
-The MCP `journeys` tool accepts the same filters and returns the same JSON.

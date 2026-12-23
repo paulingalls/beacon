@@ -213,27 +213,6 @@ Funnel logic: for each user (or visitor_token if unauthenticated), check if they
 
 Attribution groups count every event carrying the grouping key as a click. `visitors` counts distinct `COALESCE(user_id, visitor_token)`; events with neither identity add clicks only. Conversions count distinct identified users in the group who fired the conversion event in the product/time scope, even when that event has no attribution. `conversion_rate` remains conversions divided by clicks.
 
-### 5.5 Error Format
-
-All error responses follow this shape:
-
-```json
-{
-    "error": {
-        "code": "INVALID_PARAMETER",
-        "message": "Parameter 'group_by' must be one of: product_id, event_type, platform, user_id, visitor_token, day, hour, week, month, page",
-        "parameter": "group_by"
-    }
-}
-```
-
-Error codes: `INVALID_PARAMETER`, `MISSING_PARAMETER`, `RATE_LIMITED`, `UNAUTHORIZED`, `INTERNAL_ERROR`.
-
-HTTP status codes: `400` for invalid/missing params, `403` for unauthorized, `429` for rate limited, `500` for internal errors.
-
----
-
-
 #### `GET /analytics/journeys`
 
 Requires the read credential. Common product, time and platform filters apply before
@@ -261,3 +240,23 @@ Only an identity filter adds `journeys: [{product_id, pages: [{page, timestamp}]
 ordered by product, start timestamp and first event ID. Pages order by timestamp
 then event ID. No identity, IP hash, user agent or context appears in journey detail.
 The MCP `journeys` tool accepts the same filters and returns the same JSON.
+
+### 5.5 Error Format
+
+All error responses follow this shape:
+
+```json
+{
+    "error": {
+        "code": "INVALID_PARAMETER",
+        "message": "Parameter 'group_by' must be one of: product_id, event_type, platform, user_id, visitor_token, day, hour, week, month, page",
+        "parameter": "group_by"
+    }
+}
+```
+
+Error codes: `INVALID_PARAMETER`, `MISSING_PARAMETER`, `RATE_LIMITED`, `UNAUTHORIZED`, `INTERNAL_ERROR`.
+
+HTTP status codes: `400` for invalid/missing params, `403` for unauthorized, `429` for rate limited, `500` for internal errors.
+
+---

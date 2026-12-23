@@ -5,7 +5,7 @@ import { closeDb, createDb } from '../../apps/server/src/storage/db';
 import { runMigrations } from '../../apps/server/src/storage/migrate';
 import { registerDbCoverageGuard, TEST_DB } from '../../apps/server/test/dbGuard';
 
-registerDbCoverageGuard('pages acceptance');
+registerDbCoverageGuard();
 describe.skipIf(!TEST_DB)('journeys over captured HTTP', () => {
   test('ranks complete page sessions, filters them and reports excluded pages', async () => {
     const sql = createDb({ connectionString: TEST_DB as string });
