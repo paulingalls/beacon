@@ -44,5 +44,5 @@ Root `GET /short` also accepts the query bearer and shares the query quota.
 `short_links` accepts only `product_id`, integer `limit`, and `cursor`; it returns
 GET /short's query-token projection even for admin MCP credentials. See the
 [list contract](./requirements/events-and-shortener.md#get-short--list-short-links)
-for paging and fields. Listed destinations are trimmed, but anyone holding the query token
+for paging and fields. Listed destinations keep their path, and anyone holding the query token
 can open a listed link and see its full destination, so never put a credential in one.

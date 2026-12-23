@@ -75,7 +75,7 @@ of link creation. Only an admin GET returns the original destination. Query-toke
 GET and every MCP `short_links` call (including admin calls) keep only origin,
 path, and `utm_source`, `utm_medium`, `utm_campaign`, `utm_term`, `utm_content`.
 Duplicate allowed parameters survive; userinfo, fragment and other parameters
-are removed from the listing. **This is not an access control:** the listing includes
+are removed from the listing. **This is not an access control:** paths stay visible, credentials in them included, and the listing includes
 each link's `url`, and opening a live link reveals its full destination. Never put
 a credential in a short link's destination.
 
