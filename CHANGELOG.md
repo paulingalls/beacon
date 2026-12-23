@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.2 — 2026-12-22
+
+- Run CI once per PR change and before deployment; parallelize container scenarios and cache Chromium by Playwright version. The required `test` check gates all four Bun shards.
+
+The SDK, client, and server manifests all declare version `0.3.2`. SDK and client behavior is unchanged.
+
 ## 0.3.1 — 2026-12-22
 
 - Pin Bun 1.5.0 and refresh its types. SDK and client behavior is unchanged.

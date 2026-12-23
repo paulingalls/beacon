@@ -1,27 +1,6 @@
-# Beacon CI (sprint-011 / Milestone 3, closes risk 8624f2184821).
-#
-# Runs on every push and PR: lint + typecheck (DB-free) plus the full DB-backed
-# bun test and the Playwright dashboard e2e, both against a real Postgres 17 service
-# container mirroring docker-compose.yml credentials. The test job's preset
-# TEST_DATABASE_URL drives the ensure-test-db preflight (verifyExternalDb probes it,
-# fails loud if unreachable, skips the docker bootstrap), and the DB-coverage guard
-# (decision a02afa9ca404) must PASS — proving Postgres is genuinely exercised, not skipped.
-#
-# Service containers pull before steps run: authenticate to Docker Hub with the
-# DOCKERHUB_USERNAME and DOCKERHUB_TOKEN secrets at the service boundary.
-# Every action is pinned to a full commit SHA (supply-chain integrity, concern b7133c8d62d8)
-# with a trailing # vX.Y.Z comment naming the release: checkout v6.0.3, setup-bun v2.2.0, cache
-# v5.0.5 — each a Node-24 build, ahead of GitHub's Node-20 runtime removal (2026-06-16). A
-# guard (test/acceptance/ci/action-pinning.test.ts) fails if any action reverts to a mutable tag.
 name: CI
 
 on:
-  # Run on every push EXCEPT main: main is releases-only, and its CI is the hard
-  # gate inside deploy.yml (which calls this workflow via workflow_call before the
-  # SSH deploy). Excluding main here avoids a redundant second CI run per release.
-  push:
-    branches-ignore:
-      - main
   pull_request:
   workflow_dispatch:
   # Reusable: deploy.yml does `uses: ./.github/workflows/ci.yml` so a production
@@ -34,11 +13,7 @@ on:
 permissions:
   contents: read
 
-# One run per ref; a new push cancels an in-flight run for the same branch —
-# EXCEPT on the long-lived branches main and develop, where every commit must keep
-# its own completed run (a cancelled run would leave a commit without a green CI
-# record). main reaches this workflow only via deploy.yml's workflow_call, where
-# github.ref is still refs/heads/main — so the no-cancel rule still applies there.
+# Preserve deploy and manual long-lived branch runs; supersede older PR runs.
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' && github.ref != 'refs/heads/develop' }}
@@ -76,7 +51,7 @@ jobs:
       - run: bun install --frozen-lockfile
       - run: bun run typecheck
 
-  test:
+  test-general:
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -112,8 +87,19 @@ jobs:
           key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
           restore-keys: bun-${{ runner.os }}-
       - run: bun install --frozen-lockfile
-      - run: bunx playwright install --with-deps chromium
-      - run: bun test
+      - &pw-version
+        name: Playwright version
+        id: pw-version
+        run: echo "version=$(bunx playwright --version)" >> "$GITHUB_OUTPUT"
+      - &pw-cache
+        name: Cache Chromium
+        uses: actions/cache@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5.0.5
+        with:
+          path: ~/.cache/ms-playwright
+          key: chromium-${{ runner.os }}-${{ runner.arch }}-${{ steps.pw-version.outputs.version }}
+      - &pw-install
+        run: bunx playwright install --with-deps chromium
+      - run: bun test --path-ignore-patterns=test/acceptance/deploy/container.test.ts
 
   e2e:
     runs-on: ubuntu-latest
@@ -149,11 +135,79 @@ jobs:
           key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
           restore-keys: bun-${{ runner.os }}-
       - run: bun install --frozen-lockfile
-      - name: Cache Playwright browsers
+      - *pw-version
+      - *pw-cache
+      - *pw-install
+      - run: bun run test:e2e
+
+  test-container-outbound:
+    runs-on: ubuntu-latest
+    env:
+      BEACON_TEST_DB: "off"
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: .bun-version
+      - name: Cache bun install
         uses: actions/cache@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5.0.5
         with:
-          path: ~/.cache/ms-playwright
-          key: playwright-${{ runner.os }}-${{ hashFiles('bun.lock') }}
-          restore-keys: playwright-${{ runner.os }}-
-      - run: bunx playwright install --with-deps chromium
-      - run: bun run test:e2e
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
+          restore-keys: bun-${{ runner.os }}-
+      - run: bun install --frozen-lockfile
+      - run: bun test ./test/acceptance/deploy/container.test.ts -t '^container outbound attempts$'
+
+  test-container-health:
+    runs-on: ubuntu-latest
+    env:
+      BEACON_TEST_DB: "off"
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: .bun-version
+      - name: Cache bun install
+        uses: actions/cache@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5.0.5
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
+          restore-keys: bun-${{ runner.os }}-
+      - run: bun install --frozen-lockfile
+      - run: bun test ./test/acceptance/deploy/container.test.ts -t '^container health$'
+
+  test-container-rest:
+    runs-on: ubuntu-latest
+    env:
+      BEACON_TEST_DB: "off"
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: .bun-version
+      - name: Cache bun install
+        uses: actions/cache@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5.0.5
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
+          restore-keys: bun-${{ runner.os }}-
+      - run: bun install --frozen-lockfile
+      - run: bun test ./test/acceptance/deploy/container.test.ts -t '^(?!container (outbound attempts|health)$)'
+
+  test:
+    runs-on: ubuntu-latest
+    if: always()
+    needs:
+      - test-general
+      - test-container-outbound
+      - test-container-health
+      - test-container-rest
+    steps:
+      - name: Require every test shard
+        env:
+          SHARD_RESULTS: ${{ toJSON(needs) }}
+        shell: node {0}
+        run: |
+          const results = JSON.parse(process.env.SHARD_RESULTS);
+          const required = ['test-general', 'test-container-outbound', 'test-container-health', 'test-container-rest'];
+          if (required.some(name => results[name]?.result !== 'success')) process.exit(1);

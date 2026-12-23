@@ -234,7 +234,7 @@ These map to `ServerEnv` in [`apps/server/src/server.ts`](../apps/server/src/ser
 ## 5. Pull deploy and cut-over
 
 [`.github/workflows/deploy.yml`](../.github/workflows/deploy.yml) runs reusable
-`ci.yml` on each push to `main`. Only after it passes does GITHUB_TOKEN
+`ci.yml` on each push to `main`. Only after every job passes does GITHUB_TOKEN
 (`contents: write` in the deploy job) push that exact SHA to `release`, without
 force, after unshallowing history. The runner fetches main and release together,
 under a nonblocking flock. It skips HEAD and last-failed, refuses off-main or

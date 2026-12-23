@@ -11,12 +11,12 @@ added when the integration/release split landed (free-2026-06-21-live-do-deploy)
 
 ## Current rule
 
-Both branches carry the **same** rule — all four CI jobs from
+Both branches carry the **same** rule — all four required CI checks from
 [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) must pass before a pull request merges:
 
 | Setting | Value | Why |
 |---|---|---|
-| Required status checks | `lint`, `typecheck`, `test`, `e2e` | the four CI jobs; the contexts are the job names |
+| Required status checks | `lint`, `typecheck`, `test`, `e2e` | `test` aggregates all four Bun shards; the contexts are the job names |
 | `strict` | `true` | a PR branch must be up to date with the base before it merges (re-run CI after the base moves) |
 | `enforce_admins` | `false` | **load-bearing** — the XP close flow merges locally and pushes directly to `develop` as the repo admin; `true` would reject those pushes and break the workflow |
 | Force pushes / deletions | blocked | default protection against history rewrites |
@@ -54,14 +54,14 @@ Or in the UI: **Settings → Branches → Branch protection rules**.
 ## Partially landed: `develop`/`main` release split
 
 The **workflow + branch** half of this split has landed: `develop` is the protected integration
-branch and `main` is releases-only. `ci.yml` runs on every push except `main`
-(`branches-ignore: [main]`), and [`deploy.yml`](../.github/workflows/deploy.yml) triggers on push
-to `main`, re-runs the full CI suite via `uses: ./.github/workflows/ci.yml` (so the main tip keeps
-its own completed CI record), then SSH-deploys to the droplet only if CI passes. The SMM branching
-strategy is at stage 3 with `integration_branch: develop`, so the XP close flow merges to `develop`.
+branch and `main` is releases-only. `ci.yml` runs on pull requests, manual dispatch and
+reusable calls. An admin direct push to `develop` runs no CI until the release PR.
+[`deploy.yml`](../.github/workflows/deploy.yml) triggers on push to `main`, waits for
+the full reusable CI suite, then publishes the SHA to `release` for the droplet's pull deploy.
+The XP close flow merges to `develop`.
 
 The **protection-rule** half remains deferred: `enforce_admins` is still `false` and the XP
-close flow still merges locally and pushes directly to `main` as admin. Switching the close
+close flow still merges locally and pushes directly to `develop` as admin. Switching the close
 flow to `gh pr merge` — so the required-checks gate binds the admin too — is the remaining step.
 Note: when `enforce_admins` is flipped to `true`, the required check names must be reconciled
 with the deploy-time reusable CI call, whose checks render as `ci / lint`, `ci / typecheck`,

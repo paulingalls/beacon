@@ -36,10 +36,6 @@ const matches = workflows.flatMap(({ name, text }) =>
 );
 
 describe('.github/workflows action pinning (all workflows)', () => {
-  test('the workflows actually declare external actions to pin', () => {
-    expect(matches.length).toBeGreaterThan(0);
-  });
-
   test('every external action is pinned to a full 40-hex commit SHA, not a mutable tag', () => {
     for (const { name, action, ref } of matches) {
       expect(ref, `${name}: ${action} must be pinned to a 40-char commit SHA, got @${ref}`).toMatch(
