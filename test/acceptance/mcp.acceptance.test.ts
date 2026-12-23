@@ -171,15 +171,13 @@ test.skipIf(!TEST_DB)('all four tools equal seeded GET results with capture enab
       );
       expect(response.status).toBe(200);
       const data = await response.json();
-      expect(JSON.stringify(data)).toContain(
-        name === 'schema'
-          ? 'mcp-a'
-          : name === 'attribution'
-            ? 'paid'
-            : name === 'aggregate'
-              ? 'signup'
-              : 'overall_conversion',
-      );
+      if (name === 'funnel') {
+        expect(data.overall_conversion).toBe(1);
+      } else {
+        expect(JSON.stringify(data)).toContain(
+          name === 'schema' ? 'mcp-a' : name === 'attribution' ? 'paid' : 'signup',
+        );
+      }
       expect(JSON.parse((result.content as [{ text: string }])[0].text)).toEqual(data);
     }
   } finally {
