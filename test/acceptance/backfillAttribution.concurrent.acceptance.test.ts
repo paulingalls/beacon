@@ -9,6 +9,7 @@ describe.skipIf(!TEST_DB)('backfill concurrent attribution guard', () => {
     const sql = db();
     await sql`INSERT INTO beacon_events (product_id,event_type,properties) VALUES ('race','page_view','{"utm_campaign":"old"}')`;
     const lock = await sql.reserve();
+    const [{ pid }] = await lock`SELECT pg_backend_pid() AS pid`;
     await lock`BEGIN`;
     await lock`UPDATE beacon_events SET attribution = '{"utm_campaign":"concurrent"}'`;
     const proc = Bun.spawn(['bun', '--no-env-file', 'run', 'backfill:attribution', '--apply'], {
@@ -19,9 +20,8 @@ describe.skipIf(!TEST_DB)('backfill concurrent attribution guard', () => {
     try {
       const deadline = Date.now() + 3000;
       while (
-        !(
-          await sql`SELECT 1 FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND query LIKE '%UPDATE beacon_events AS event%'`
-        ).length
+        !(await sql`SELECT 1 FROM pg_stat_activity WHERE ${pid}::int = ANY(pg_blocking_pids(pid))`)
+          .length
       ) {
         if (Date.now() > deadline) throw new Error('backfill never reached competing update');
         await Bun.sleep(10);
