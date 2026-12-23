@@ -12,6 +12,14 @@ const common = {
   user_id: z.string().optional().describe('User filter'),
 };
 const tools = {
+  short_links: {
+    description: 'List short links and stored click counts, with trimmed destinations.',
+    inputSchema: {
+      product_id: z.string().optional(),
+      limit: z.number().int().optional(),
+      cursor: z.string().optional(),
+    },
+  },
   journeys: {
     description:
       'Show the order people move through pages or screens: the top 100 paths, entry pages and exit pages. A gap over 30 minutes starts a new journey. Add user_id or visitor_token for that visitor’s timestamped pages.',

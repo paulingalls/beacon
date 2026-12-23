@@ -33,9 +33,15 @@ For a local server use `http://localhost:8080/analytics/mcp`. Keep the single qu
 Claude Code then stores the variable reference, not the token. For Cordelia, use its
 own server's URL. Each deployment serves every product in its own database; its query token reads all of them. OAuth is not supported.
 
-The five tools are `schema`, `aggregate`, `funnel`, `attribution`, and `journeys`; they return
+The six tools are `schema`, `aggregate`, `funnel`, `attribution`, `journeys`, and `short_links`; they return
 the matching GET endpoint JSON. Attribution covers view-event UTM properties and short-link clicks, reporting clicks, distinct visitors and identified conversions.
 There is no raw events tool. Parameters follow GET query semantics;
 `window` is an integer in seconds. Endpoint validation errors are tool errors with
 the original message; wrong JSON types can instead produce protocol validation
 errors. Every MCP HTTP request consumes the shared query quota, including discovery.
+
+Root `GET /short` also accepts the query bearer and shares the query quota.
+`short_links` accepts only `product_id`, integer `limit`, and `cursor`; it returns
+GET /short's query-token projection even for admin MCP credentials. See the
+[list contract](./requirements/events-and-shortener.md#get-short--list-short-links)
+for paging, fields and destination privacy (credentials in paths remain visible).

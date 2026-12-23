@@ -12,10 +12,10 @@ const DEFAULT_LIMIT = 100;
 const MAX_LIMIT = 1000;
 
 /** A pagination cursor's decoded keyset: the last-seen row's sort key. */
-interface CursorKey {
+export interface CursorKey {
   /** ISO timestamp of the last returned row. */
   t: string;
-  /** event_id of the last returned row (UUID). */
+  /** ID of the last returned row. */
   id: string;
 }
 
@@ -44,7 +44,10 @@ export function encodeCursor(t: string, id: string): string {
  * base64 JSON object (`{"t":…,"id":…}`), carrying both keys so the keyset query
  * needs no lookup. Throws QueryParamError (→ 400) on any malformed input.
  */
-export function decodeCursor(raw: string): CursorKey {
+export function decodeCursor(
+  raw: string,
+  validId: ((id: string) => boolean) | null = (id) => UUID_RE.test(id),
+): CursorKey {
   let parsed: unknown;
   try {
     parsed = JSON.parse(Buffer.from(raw, 'base64').toString('utf8'));
@@ -63,7 +66,7 @@ export function decodeCursor(raw: string): CursorKey {
   // Validate the values, not just their types: a tampered cursor with junk t/id
   // would otherwise reach the ::timestamptz/::uuid SQL casts and surface as a
   // 500. Reject here so a bad cursor is a 400 like every other param error.
-  if (Number.isNaN(Date.parse(t)) || !UUID_RE.test(id)) {
+  if (Number.isNaN(Date.parse(t)) || (validId !== null && !validId(id))) {
     throw new QueryParamError('cursor', "'cursor' is not a valid pagination cursor");
   }
   return { t, id };
@@ -77,6 +80,13 @@ interface EventRow {
   event_id: string;
   timestamp: Date;
   [key: string]: unknown;
+}
+
+export function parseCursor(
+  raw: string | undefined,
+  validId?: ((id: string) => boolean) | null,
+): CursorKey | null {
+  return raw && raw.trim() !== '' ? decodeCursor(raw, validId) : null;
 }
 
 /**
@@ -93,8 +103,7 @@ export function createEventsHandler(sql: Sql): Handler {
     try {
       common = parseCommonParams(c);
       limit = parseLimit(c.req.query('limit'));
-      const rawCursor = c.req.query('cursor');
-      cursor = rawCursor && rawCursor.trim() !== '' ? decodeCursor(rawCursor) : null;
+      cursor = parseCursor(c.req.query('cursor'));
       const rawType = c.req.query('event_type');
       eventType = rawType && rawType.trim() !== '' ? rawType.trim() : undefined;
     } catch (err) {

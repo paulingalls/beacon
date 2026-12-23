@@ -33,7 +33,7 @@ function safeErrorName(error: unknown): string {
   return 'Error';
 }
 
-function isAdmin(c: Context, opts: AdminGateOptions): boolean {
+export function isAdmin(c: Context, opts: AdminGateOptions): boolean {
   try {
     return opts.isAdmin?.(c) ?? false;
   } catch (error) {

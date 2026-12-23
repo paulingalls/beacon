@@ -1,4 +1,5 @@
 import type { Sql } from 'postgres';
+import type { CursorKey } from '../query/events';
 import type { JsonInput } from '../storage/db';
 import { generateCode } from './codeGen';
 
@@ -82,13 +83,10 @@ export async function createShortLink(
 
     const row = rows[0];
     if (row) {
-      // Normalize: strip trailing slashes from shortDomain so a config value
-      // like 'https://pi.ink/' yields 'https://pi.ink/CODE', not '...//CODE'.
-      const base = params.shortDomain.replace(/\/+$/, '');
       return {
         code: row.code,
         destination: row.destination,
-        url: `${base}/${row.code}`,
+        url: shortLinkUrl(params.shortDomain, row.code),
         created_at: row.created_at,
         expires_at: row.expires_at,
       };
@@ -135,4 +133,24 @@ export function isHttpUrl(value: string): boolean {
   } catch {
     return false;
   }
+}
+
+export function shortLinkUrl(domain: string, code: string): string {
+  return `${domain.replace(/\/+$/, '')}/${code}`;
+}
+
+export async function listShortLinks(
+  sql: Sql,
+  productId: string | undefined,
+  limit: number,
+  cursor: CursorKey | null,
+): Promise<ShortLinkRecord[]> {
+  let q = sql`SELECT code, destination, product_id, campaign,
+    date_trunc('milliseconds', created_at) AS created_at, expires_at, click_count
+    FROM beacon_short_links WHERE true`;
+  if (productId) q = sql`${q} AND product_id = ${productId}`;
+  // Match the timestamp precision that the shared ISO cursor can represent.
+  if (cursor)
+    q = sql`${q} AND (date_trunc('milliseconds', created_at), code) < (${cursor.t}::timestamptz, ${cursor.id})`;
+  return (await sql`${q} ORDER BY date_trunc('milliseconds', created_at) DESC, code DESC LIMIT ${limit + 1}`) as unknown as ShortLinkRecord[];
 }
