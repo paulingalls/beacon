@@ -2,6 +2,7 @@ import type { Context, Handler } from 'hono';
 import type { Sql } from 'postgres';
 import { errorResponse } from '../api/errors';
 import { AGGREGATE_GROUP_BY, DIMENSIONS } from './aggregate';
+import { ATTRIBUTION_INTERVALS } from './attribution';
 
 // Schema introspection endpoint (REQUIREMENTS.md §5.4 GET /analytics/schema).
 // Returns the full data model so an agent with no prior knowledge can discover
@@ -86,6 +87,7 @@ export function createSchemaHandler(sql: Sql, opts: SchemaHandlerOptions): Handl
         platforms: platformRows.map((r) => r.platform),
         dimensions: [...DIMENSIONS],
         aggregate_group_by: [...AGGREGATE_GROUP_BY],
+        attribution_intervals: [...ATTRIBUTION_INTERVALS],
         property_keys: await propertyKeys(),
         time_range: { earliest: range?.earliest ?? null, latest: range?.latest ?? null },
         endpoints,

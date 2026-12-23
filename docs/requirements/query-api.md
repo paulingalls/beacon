@@ -260,3 +260,26 @@ Error codes: `INVALID_PARAMETER`, `MISSING_PARAMETER`, `RATE_LIMITED`, `UNAUTHOR
 HTTP status codes: `400` for invalid/missing params, `403` for unauthorized, `429` for rate limited, `500` for internal errors.
 
 ---
+
+### Attribution by period
+
+GET /analytics/attribution?group_by=utm_campaign&interval=week accepts day, week or
+month. MCP: call attribution with {"group_by":"utm_campaign","interval":"week"}.
+GET /analytics/schema exposes attribution_intervals. Without interval the existing
+click/conversion report is unchanged. interval cannot accompany conversion_event.
+
+Split results contain group_by, interval, periods, excluded_page_events and filters.
+A period is {"start":"2026-12-21T00:00:00.000Z","visitors":2,"groups":[
+{"key":"spring","page_views":1,"visitors":1},{"key":null,"page_views":2,"visitors":1}]}.
+Periods begin at UTC midnight (Monday for weeks), ordered oldest first; empty
+periods are absent. Only named page_view/path and screen_view/screen events count.
+Conversions and short-link clicks do not count. Identity is COALESCE(user_id,
+visitor_token); pages without either identity count only in excluded_page_events.
+A visitor counts once per grouped key per period, and under null only when none
+of their selected pages carries that key. Tagged page_views counts only pages
+carrying the key; null page_views counts all pages of those untagged visitors.
+Period visitors is distinct across all groups, before truncation. Each period
+keeps 100 tagged groups by visitors descending then key, plus a populated null
+group. Channel uses the configured source categories, other for unmapped tagged
+sources, and null for visitors with no source. Product, platform, user and time
+filters apply before determining cohorts; after is inclusive and before exclusive.
