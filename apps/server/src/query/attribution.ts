@@ -114,7 +114,7 @@ export function createAttributionHandler(sql: Sql, opts: AttributionHandlerOptio
 
     try {
       if (interval) {
-        const result = await attributionPeriods(sql, common, groupBy, interval, channelMapping);
+        const result = await attributionPeriods(sql, common, utmKey, groupKeyExpr, interval);
         return c.json({ group_by: groupBy, interval, ...result, filters: buildFilters(common) });
       }
       // The conversion cohort: distinct users who fired the conversion_event
@@ -199,7 +199,7 @@ export function createAttributionHandler(sql: Sql, opts: AttributionHandlerOptio
  * Postgres rejects a CASE with no WHEN, so an empty/unconfigured mapping
  * collapses to the constant `'other'` — every attributed source buckets there.
  */
-export function channelCaseExpr(sql: Sql, mapping: Record<string, string[]>) {
+function channelCaseExpr(sql: Sql, mapping: Record<string, string[]>) {
   const entries = Object.entries(mapping).filter(([, sources]) => sources && sources.length > 0);
   if (entries.length === 0) return sql`'other'`;
   let expr = sql`CASE`;

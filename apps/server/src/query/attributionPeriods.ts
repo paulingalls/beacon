@@ -1,20 +1,16 @@
-import type { Sql } from 'postgres';
+import type { PendingQuery, Row, Sql } from 'postgres';
 import type { CommonQueryParams } from '../api/params';
-import { type AttributionInterval, channelCaseExpr } from './attribution';
+import type { AttributionInterval } from './attribution';
 import { reportedPage } from './page';
 
 export async function attributionPeriods(
   sql: Sql,
   common: CommonQueryParams,
-  groupBy: string,
+  utmKey: string,
+  groupKeyExpr: PendingQuery<Row[]>,
   interval: AttributionInterval,
-  mapping: Record<string, string[]>,
 ) {
-  const source = groupBy === 'channel' ? 'utm_source' : groupBy;
-  const key =
-    groupBy === 'channel'
-      ? sql`CASE WHEN attribution->>${source} IS NOT NULL THEN ${channelCaseExpr(sql, mapping)} END`
-      : sql`attribution->>${source}`;
+  const key = sql`CASE WHEN attribution->>${utmKey} IS NOT NULL THEN ${groupKeyExpr} END`;
   let scope = sql`timestamp >= ${common.after} AND timestamp < ${common.before}`;
   if (common.productId) scope = sql`${scope} AND product_id = ${common.productId}`;
   if (common.platform) scope = sql`${scope} AND platform = ${common.platform}`;
