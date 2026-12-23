@@ -2,6 +2,7 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js';
 import type { Handler, Hono } from 'hono';
 import { z } from 'zod';
+import { AGGREGATE_GROUP_BY } from '../query/aggregate';
 
 const common = {
   product_id: z.string().optional().describe('Product to query'),
@@ -11,6 +12,27 @@ const common = {
   user_id: z.string().optional().describe('User filter'),
 };
 const tools = {
+  short_links: {
+    description:
+      'List short links, newest first, with click counts. Destinations show only origin, path and utm_* values.',
+    inputSchema: {
+      product_id: z.string().optional(),
+      limit: z.number().int().optional(),
+      cursor: z.string().optional(),
+    },
+  },
+  journeys: {
+    description:
+      'Show the order people move through pages or screens: the top 100 paths, entry pages and exit pages. A gap over 30 minutes starts a new journey. Add user_id or visitor_token for that visitor’s timestamped pages.',
+    inputSchema: {
+      ...common,
+      visitor_token: z.string().optional().describe('Visitor filter'),
+      utm_campaign: z
+        .string()
+        .optional()
+        .describe('Keep whole journeys with a matching page campaign'),
+    },
+  },
   schema: {
     description: 'Discover Beacon event types, properties and query endpoints.',
     inputSchema: {},
@@ -21,7 +43,10 @@ const tools = {
       ...common,
       event_type: z.string().optional().describe('Event type filter'),
       metric: z.string().optional().describe('Aggregation metric'),
-      group_by: z.string().optional().describe('Grouping dimension'),
+      group_by: z
+        .string()
+        .optional()
+        .describe(`Grouping: ${AGGREGATE_GROUP_BY.join(', ')}`),
     },
   },
   funnel: {
@@ -38,7 +63,7 @@ const tools = {
   },
   attribution: {
     description:
-      'Attribute conversions across products. Current campaign coverage includes short-link clicks only.',
+      'Measure campaign clicks, distinct visitors and conversions across products, including view-event UTM properties and short-link clicks.',
     inputSchema: {
       ...common,
       group_by: z.string().optional().describe('Attribution grouping dimension'),

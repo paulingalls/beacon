@@ -68,6 +68,35 @@ Rate limited: 10 requests per minute per IP (unauthenticated) or per user ID (au
 
 ### 7.2 Routes
 
+#### `GET /short` — List short links
+
+Admin or query bearer required; shares the query API/MCP rate limit, independently
+of link creation. Only an admin GET returns the original destination. Query-token
+GET and every MCP `short_links` call (including admin calls) keep only origin,
+path, and `utm_source`, `utm_medium`, `utm_campaign`, `utm_term`, `utm_content`.
+Duplicate allowed parameters survive; userinfo, fragment and other parameters
+are removed from the listing. **This is not an access control:** the listing includes
+each link's `url`, and opening a live link reveals its full destination. Never put
+a credential in a short link's destination.
+
+Filters: `product_id` (trimmed; blank means all products), `limit` (positive integer,
+default 100, capped at 1000), `cursor` (opaque; blank means first page). Invalid
+paging returns 400 naming the parameter. No date filter: old and expired links
+remain included. Ordering is descending millisecond `created_at`, then code.
+
+Response: `{ "links": [...], "cursor": null, "has_more": false }`. Each link has
+`code`, `url`, `destination`, `product_id`, `campaign`, `created_at`, `expires_at`,
+and persisted `click_count`. Dates are ISO strings; expiry may be null. When
+`has_more` is true, pass the returned cursor to the next request with the same
+filters. Paging follows GET /analytics/events; `links` replaces `events`.
+
+```sh
+curl --fail -H "Authorization: Bearer $QUERY_TOKEN" 'http://localhost:8080/short?product_id=vodshorter&limit=10'
+```
+
+MCP call: `short_links` with `{"product_id":"vodshorter","limit":10}`;
+pass the returned `cursor` for the next page. POST remains admin-only.
+
 #### `POST /short` — Create a short link
 
 Protected by the admin-only `isAdmin` check. The query token is refused.

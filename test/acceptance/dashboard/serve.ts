@@ -76,6 +76,16 @@ for (const [i, timestamp] of [
   );
 }
 
+SEED.push(
+  ev('clipcast', 'screen_view', at(0), 'u1', null, { screen: 'Home' }, {}),
+  ev('clipcast', 'screen_view', at(0), 'u1', null, { screen: 'Home' }, {}),
+  ev('lensflare', 'page_view', at(0), 'u6', null, { path: '/dash' }, {}),
+  ev('lensflare', 'page_view', at(0), null, 'v7', { path: '/dash' }, {}),
+);
+for (const e of [...SEED].filter((e) => e.product_id === 'calendar')) {
+  SEED.push({ ...e, event_type: 'page_view' });
+}
+
 const sql = createDb({ connectionString: TEST_DB });
 await sql`DROP TABLE IF EXISTS beacon_events, beacon_short_links, beacon_meta, beacon_migrations CASCADE`;
 await runMigrations(sql);

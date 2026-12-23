@@ -96,8 +96,8 @@ function useBeaconWeb(client: BeaconClient): void;
 - Date range selector (preset: today, 7d, 30d, 90d; custom range)
 
 **Top Pages:**
-- Table of top 20 paths by event count
-- Columns: path, views, unique users, avg response time
+- Table of top 20 reported pages by view count
+- Columns: Page, Views, Unique Visitors. Read the first 20 count-ranked `group_by=page` aggregates in one request. Pages are reported screens or paths; missing or empty names are excluded. Empty ranges show “No page events for the selected range.”
 
 **Attribution:**
 - Table grouped by `utm_source` (configurable)

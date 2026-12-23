@@ -1,7 +1,7 @@
 import type { BufferStats } from '@pi-innovations/beacon-sdk';
 import { track as trackEvent } from '@pi-innovations/beacon-sdk/hono';
 import { type Context, Hono, type MiddlewareHandler } from 'hono';
-import { adminGate, erasureGate, queryGate } from './api/auth';
+import { adminGate, erasureGate, isAdmin, queryGate } from './api/auth';
 import { createErasureHandler } from './api/erasure';
 import { createIdentifyHandler } from './api/identify';
 import { createIngestHandler } from './api/ingest';
@@ -14,9 +14,11 @@ import { createAggregateHandler } from './query/aggregate';
 import { createAttributionHandler } from './query/attribution';
 import { createEventsHandler } from './query/events';
 import { createFunnelHandler } from './query/funnel';
+import { createJourneysHandler } from './query/journeys';
 import { createSchemaHandler } from './query/schema';
 import { ShortLinkCache } from './shortener/cache';
 import { createCreateHandler } from './shortener/create';
+import { createShortListHandler } from './shortener/list';
 import { createRedirectHandler } from './shortener/redirect';
 import {
   type CreatedShortLink,
@@ -243,7 +245,7 @@ export function createBeacon(
     createErasureHandler(sql, buffer),
   );
 
-  // The five read endpoints (REQUIREMENTS.md §5.4), each behind the read gate
+  // The read endpoints (REQUIREMENTS.md §5.4), each behind the read gate
   // (§5.1) and a per-user query rate limiter (§5.2). Built ONCE so the limiter
   // window and the schema property-keys cache persist across requests — a fresh
   // instance per request would reset both. The POST /events ingest route above
@@ -260,16 +262,21 @@ export function createBeacon(
     hashIPs: config.hashIPs,
     ipPolicy,
   });
+  const shortDomain = config.shortDomain ?? '';
   const queries = new Hono();
   const schema = createSchemaHandler(sql, { basePath });
+  const journeys = createJourneysHandler(sql);
   const aggregate = createAggregateHandler(sql);
   const funnel = createFunnelHandler(sql);
   const attribution = createAttributionHandler(sql, { channelMapping: config.channelMapping });
+  queries.get('/short_links', createShortListHandler(sql, shortDomain));
+  queries.get('/journeys', journeys);
   queries.get('/schema', schema);
   queries.get('/aggregate', aggregate);
   queries.get('/funnel', funnel);
   queries.get('/attribution', attribution);
   apiRouter.all('/mcp', read, limit, createMcpHandler(queries));
+  apiRouter.get('/journeys', read, limit, journeys);
   apiRouter.get('/schema', read, limit, schema);
   apiRouter.get('/events', read, limit, createEventsHandler(sql));
   apiRouter.get('/aggregate', read, limit, aggregate);
@@ -283,13 +290,18 @@ export function createBeacon(
   // script builds same-origin query URLs.
   apiRouter.get('/dashboard', admin, createDashboardHandler({ basePath }));
 
-  const shortDomain = config.shortDomain ?? '';
   const shortLinkCache = new ShortLinkCache({
     fetch: (code) => getShortLink(sql, code),
     size: config.shortLinkCacheSize,
     ttl: config.shortLinkCacheTTL,
   });
   const shortenerRouter = new Hono();
+  shortenerRouter.get(
+    '/short',
+    read,
+    limit,
+    createShortListHandler(sql, shortDomain, (c) => isAdmin(c, { isAdmin: config.isAdmin })),
+  );
   shortenerRouter.post(
     '/short',
     adminGate({ isAdmin: config.isAdmin }),
