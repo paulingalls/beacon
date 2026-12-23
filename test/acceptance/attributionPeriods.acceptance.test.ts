@@ -104,6 +104,11 @@ test.skipIf(!TEST_DB)(
         ],
         filters: { product_id: product, after: '2026-01-01T00:00:00.000Z' },
       });
+      const journey = await fetch(
+        `http://localhost:${server.port}${beacon.basePath}/journeys?product_id=${product}&user_id=a&after=2026-12-21&before=2026-12-22`,
+        { headers: { Authorization: 'Bearer query' } },
+      );
+      expect((await journey.json()).paths).toEqual([{ pages: ['/', '/', '/'], journeys: 1 }]);
       const filtered = (await read('&interval=week&user_id=a&platform=web')).body;
       expect(filtered.periods).toEqual([
         period('2026-12-21', 1, group('spring', 1, 1), group('summer', 1, 1)),
