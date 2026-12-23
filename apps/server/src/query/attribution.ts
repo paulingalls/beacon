@@ -18,7 +18,13 @@ const DEFAULT_GROUP_BY = 'utm_source';
 const DEFAULT_CONVERSION_EVENT = 'signup';
 
 /** The UTM dimensions a request may group by directly (REQUIREMENTS.md §5.4). */
-const UTM_KEYS = ['utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term'] as const;
+export const UTM_KEYS = [
+  'utm_source',
+  'utm_medium',
+  'utm_campaign',
+  'utm_content',
+  'utm_term',
+] as const;
 /** All allowed group_by values: the UTM keys plus the derived `channel`. */
 const GROUP_BY_VALUES = [...UTM_KEYS, 'channel'] as const;
 type GroupBy = (typeof GROUP_BY_VALUES)[number];
