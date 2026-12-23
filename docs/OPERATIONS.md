@@ -257,7 +257,9 @@ Reruns preserve the CA and alert.env.
 
 The script preserves Ubuntu security update origins, adds Caddy
 `cloudsmith/caddy/stable` and `Tailscale` origins, and configures required reboots
-at 10:00 UTC with the system timezone UTC. Before enabling the pull timer, validate
+at 10:00 UTC with the system timezone UTC. It also lets needrestart restart the gettys and the
+`unattended-upgrades` shutdown helper after upgrades (`/etc/needrestart/conf.d/60-restart-stale-daemons.conf`);
+Ubuntu's default skips them, and their deleted binaries failed the integrity check on 2026-12-07. Before enabling the pull timer, validate
 `systemd-analyze verify` on installed units, `sshd -t` and `sshd -T`,
 `apt-cache policy caddy tailscale`, `unattended-upgrade --dry-run --debug`,
 `timedatectl` and `ufw status verbose`. Reruns preserve pull timer state and enable the integrity timer.
@@ -379,6 +381,13 @@ ssh beacon
 sudo systemctl restart beacon
 ```
 
+### Rotate `QUERY_TOKEN`
+
+Generate an independent secret with `openssl rand -hex 32`, update QUERY_TOKEN in
+`/home/beacon/.env.production`, then run `sudo systemctl restart beacon`.
+Update every agent environment holding the old token after the restart. Reads with
+the old credential fail immediately. Keep ADMIN_TOKEN and TRUSTED_INGEST_TOKEN distinct.
+
 ### Rotate `TRUSTED_INGEST_TOKEN`
 
 The shared secret a trusted s2s caller (e.g. the VodShorter relay) presents to assert
@@ -405,7 +414,7 @@ ignores the body-asserted `user_id`/`context` and falls back to the anonymous pa
 | URL | https://beacon.vodshorter.com |
 | Droplet | `beacon`, `165.232.141.200`, sfo3 |
 | App dir | `/home/beacon/app` (user `beacon`) |
-| Env file | `/home/beacon/.env.production` (DATABASE_URL, DATABASE_CA_CERT, ADMIN_TOKEN, TRUSTED_INGEST_TOKEN, SHORT_DOMAIN) |
+| Env file | `/home/beacon/.env.production` (DATABASE_URL, DATABASE_CA_CERT, ADMIN_TOKEN, QUERY_TOKEN, TRUSTED_INGEST_TOKEN, SHORT_DOMAIN) |
 | Port | `8080` (behind Caddy) |
 | DB | `beacon_prod` on `simplyhuman-db` (VPC private host, `sslmode=require`) |
 | Autodeploy | merge to `main` → `.github/workflows/deploy.yml` |

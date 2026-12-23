@@ -63,6 +63,15 @@ Unattended-Upgrade::Origins-Pattern { "origin=cloudsmith/caddy/stable"; "origin=
 Unattended-Upgrade::Automatic-Reboot "true"; Unattended-Upgrade::Automatic-Reboot-WithUsers "true";
 Unattended-Upgrade::Automatic-Reboot-Time "10:00";
 EOF
+install -d -m 0755 /etc/needrestart/conf.d
+cat > /etc/needrestart/conf.d/60-restart-stale-daemons.conf <<'EOF'
+# Restart the consoles and the unattended-upgrades shutdown helper after upgrades.
+# Ubuntu's default excludes them, so they keep running deleted binaries until reboot,
+# which the weekly integrity check reports as "deleted executable".
+$nrconf{override_rc}{qr(^getty@.+\.service)} = 1;
+$nrconf{override_rc}{qr(^serial-getty@.+\.service)} = 1;
+$nrconf{override_rc}{qr(^unattended-upgrades\.service$)} = 1;
+EOF
 
 echo "==> operator paul and app user ${APP_USER}"
 for user in paul "${APP_USER}"; do

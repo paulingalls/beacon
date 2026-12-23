@@ -1,0 +1,41 @@
+# Agent access
+
+How to let an agent query Beacon without giving it the admin token.
+
+## Read credential
+
+Generate an independent optional query secret with `openssl rand -hex 32` and set
+`QUERY_TOKEN` in the server environment. Give agents only that credential in their
+agent environment. It reads every product in the deployment; per-product isolation
+is not provided. It cannot erase events, identify visitors, create short links or
+open the dashboard. These routes keep their existing admin/trusted-ingest rules.
+
+With the server running locally and QUERY_TOKEN exported in the agent shell:
+
+```sh
+curl --fail -H "Authorization: Bearer $QUERY_TOKEN" http://localhost:8080/analytics/schema
+```
+
+The GET routes `/schema`, `/events`, `/aggregate`, `/funnel` and `/attribution` accept
+the query token and share the existing query limiter. MCP is served at `/analytics/mcp` with the same read gate and query limiter.
+
+## Claude Code over MCP
+
+Set `BEACON_QUERY_TOKEN` in the environment before starting Claude Code, then run
+this in the product's repository:
+
+```sh
+claude mcp add --transport http --scope local beacon https://beacon.vodshorter.com/analytics/mcp --header 'Authorization: Bearer ${BEACON_QUERY_TOKEN}'
+claude mcp list
+```
+
+For a local server use `http://localhost:8080/analytics/mcp`. Keep the single quotes:
+Claude Code then stores the variable reference, not the token. For Cordelia, use its
+own server's URL. Each deployment serves every product in its own database; its query token reads all of them. OAuth is not supported.
+
+The four tools are `schema`, `aggregate`, `funnel`, and `attribution`; they return
+the matching GET endpoint JSON. Attribution currently covers short-link clicks only.
+There is no raw events or journeys tool. Parameters follow GET query semantics;
+`window` is an integer in seconds. Endpoint validation errors are tool errors with
+the original message; wrong JSON types can instead produce protocol validation
+errors. Every MCP HTTP request consumes the shared query quota, including discovery.

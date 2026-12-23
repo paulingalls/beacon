@@ -12,7 +12,7 @@ Beacon is a privacy-first, cookie-free analytics stack shared across all PI Inno
 - `apps/server` (`@pi-innovations/beacon-server`, private, never npm-published) — the deployed single-writer server: `createBeacon` factory, Hono middleware, event helpers, storage/migrations, query/aggregation engine, API router, admin dashboard, and shortener. The **only** holder of DB credentials.
 - `@pi-innovations/beacon-client` — Lightweight TypeScript client SDK for mobile (React Native/Expo) and optional web-side event tracking.
 
-All analytics data flows into a single Postgres database with `product_id` as a first-class dimension. The query API is designed to be agent-accessible (and eventually exposed as an MCP server).
+All analytics data flows into a single Postgres database with `product_id` as a first-class dimension. The query API is designed to be agent-accessible (also exposed as an MCP server).
 
 ---
 

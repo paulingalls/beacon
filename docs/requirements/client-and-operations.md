@@ -131,6 +131,7 @@ interface BeaconConfig {
 
     // Auth callbacks
     getUserId?: (c: Context) => string | null;      // default: () => null
+    queryToken?: string;                          // optional deployment-wide read bearer
     isAdmin?: (c: Context) => boolean;              // default: () => false
 
     // Routing
@@ -233,7 +234,7 @@ tests) and `ctxWith` (a minimal Hono context). There is no `createTestBeacon` fa
 - **No user-facing analytics.** The dashboard and API are admin-only. No end-user analytics views.
 - **No data export.** No CSV/JSON export endpoints. Query the API or the database directly.
 - **No multi-tenancy.** Beacon serves PI Innovations products only. No tenant isolation or billing.
-- **No MCP server.** The query API is designed to be MCP-compatible, but the actual MCP server wrapper is a future enhancement.
+- **MCP:** stateless Streamable HTTP at `{basePath}/mcp`, using bearer authentication; OAuth is out of scope.
 - **No A/B testing.** Beacon is observational only. No experiment assignment or variant tracking.
 - **No client-side session reconstruction.** Pre-auth visitor trails are best-effort. No sophisticated session stitching.
 - **No mobile install attribution.** SKAdNetwork / Google install referrer integration is out of scope.

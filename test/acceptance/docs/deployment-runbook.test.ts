@@ -39,6 +39,7 @@ describe('docs/DEPLOYMENT.md droplet runbook', () => {
     'DATABASE_URL',
     'DATABASE_CA_CERT',
     'ADMIN_TOKEN',
+    'QUERY_TOKEN',
     'SHORT_DOMAIN',
     'SHORT_LINK_CREATE_RATE_LIMIT',
     'SHORT_LINK_CREATE_RATE_WINDOW_MS',
