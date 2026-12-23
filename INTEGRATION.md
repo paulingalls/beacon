@@ -66,7 +66,7 @@ The Beacon server (`apps/server`) is the single writer: it holds the Postgres cr
 | `DATABASE_CA_CERT` | required for managed deployment; optional locally | PEM CA bundle file path, e.g. `/etc/beacon/db-ca.crt`. When set, server and migrations verify the certificate chain and hostname, overriding URL sslmode. Empty, unreadable or invalid PEM fails synchronously naming DATABASE_CA_CERT before Postgres opens. Unset preserves existing local/CI behavior. |
 | `RETENTION_DAYS` | optional | Unset or 0 = disabled. Positive finite decimal days enable pruning; invalid or unrepresentable cutoff values fail startup before resources are created. |
 | `ADMIN_TOKEN` | no | Bearer token gating the dashboard + query API. **Unset ⇒ admin access fails closed (403); QUERY_TOKEN can still authorize reads.** |
-| `QUERY_TOKEN` | optional | Independent read-only bearer for GET `/analytics/schema`, `/analytics/events`, `/analytics/aggregate`, `/analytics/funnel`, `/analytics/attribution`, `/analytics/journeys`. Reads every product in this deployment. Unset or empty disables it. Must differ from ADMIN_TOKEN and TRUSTED_INGEST_TOKEN; collisions throw at startup naming variables only. |
+| `QUERY_TOKEN` | optional | Independent read-only bearer for the routes and MCP tools in [`AGENT_ACCESS.md`](./docs/AGENT_ACCESS.md). Reads every product in this deployment. Unset or empty disables it. Must differ from ADMIN_TOKEN and TRUSTED_INGEST_TOKEN; collisions throw at startup naming variables only. |
 | `TRUSTED_INGEST_TOKEN` | no | Bearer secret authorizing a trusted server-to-server caller to assert per-event `user_id`/context in the ingest body. **Unset ⇒ trusted ingest disabled (anonymous-only).** |
 | `PRODUCT_ID` | no | Fallback `product_id` for events whose batch omits one (default `beacon`). |
 | `PRODUCT_ALLOWLIST` | no | Comma-separated allowlist of accepted `product_id`s. Unset ⇒ accept any. |
@@ -145,7 +145,7 @@ For a SPA on another origin, set the Beacon server's `CORS_ORIGINS=https://vodsh
 
 Listed origins receive `Access-Control-Allow-Credentials: true` because native `sendBeacon` sends with credentials mode include. Beacon sets and reads no cookies; received cookies are ignored. Never give the browser the trusted ingest bearer; preflight permits only `content-type` and `x-app-context`.
 
-A browser SPA reports events with the client SDK, posting to the deployed Beacon's `POST /events`. The optional web wrapper flushes on `visibilitychange → hidden` and delivers the final batch via `navigator.sendBeacon` on `beforeunload`. Like the React Native wrapper it takes an injected `web` bindings object (`{ document, window, navigator }`) and uses no cookies or storage:
+A browser SPA reports events with the client SDK, posting to the deployed Beacon's `POST /events`. The optional web wrapper flushes on `visibilitychange → hidden` using keepalive for bodies of at most 20,000 characters (ordinary fetch for larger bodies). It sends queued events via `navigator.sendBeacon` on `pagehide`, with `beforeunload` as a fallback. Delivery is best effort. Like the React Native wrapper it takes an injected `web` bindings object (`{ document, window, navigator }`) and uses no cookies or storage:
 
 ```typescript
 import { useBeaconWeb } from '@pi-innovations/beacon-client/web';
