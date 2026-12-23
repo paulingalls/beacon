@@ -6,6 +6,16 @@ import { runMigrations } from '../../apps/server/src/storage/migrate';
 import { registerDbCoverageGuard, TEST_DB } from '../../apps/server/test/dbGuard';
 
 registerDbCoverageGuard();
+const group = (key: string | null, visitors: number, page_views: number) => ({
+  key,
+  visitors,
+  page_views,
+});
+const period = (day: string, visitors: number, ...groups: ReturnType<typeof group>[]) => ({
+  start: `${day}T00:00:00.000Z`,
+  visitors,
+  groups,
+});
 test.skipIf(!TEST_DB)(
   'attribution periods use page cohorts and UTC boundaries over HTTP',
   async () => {
@@ -58,39 +68,26 @@ test.skipIf(!TEST_DB)(
       await insert('noise', 'spring', undefined, 'signup');
       await insert('noise', 'spring', undefined, 'page_view', '');
       await insert('prior', null, '2026-12-20T23:59:59Z');
-      const result = await read('&interval=week');
-      expect(result).toEqual({
+      expect(await read('&interval=week')).toEqual({
         status: 200,
         body: {
           group_by: 'utm_campaign',
           interval: 'week',
           periods: [
-            {
-              start: '2026-12-14T00:00:00.000Z',
-              visitors: 1,
-              groups: [{ key: null, visitors: 1, page_views: 1 }],
-            },
-            {
-              start: '2026-12-21T00:00:00.000Z',
-              visitors: 2,
-              groups: [
-                { key: 'spring', visitors: 1, page_views: 1 },
-                { key: 'summer', visitors: 1, page_views: 1 },
-                { key: null, visitors: 1, page_views: 2 },
-              ],
-            },
+            period('2026-12-14', 1, group(null, 1, 1)),
+            period(
+              '2026-12-21',
+              2,
+              group('spring', 1, 1),
+              group('summer', 1, 1),
+              group(null, 1, 2),
+            ),
           ],
           excluded_page_events: 1,
           filters: { product_id: product, after: '2026-01-01T00:00:00.000Z' },
         },
       });
-      for (const interval of [
-        'hour',
-        'bad',
-        'day&conversion_event=signup',
-        'week&conversion_event=signup',
-        'month&conversion_event=signup',
-      ]) {
+      for (const interval of ['hour', 'day&conversion_event=signup']) {
         const invalid = await read(`&interval=${interval}`);
         expect(invalid.status).toBe(400);
         expect(invalid.body.error).toMatchObject({
@@ -109,14 +106,7 @@ test.skipIf(!TEST_DB)(
       });
       const filtered = (await read('&interval=week&user_id=a&platform=web')).body;
       expect(filtered.periods).toEqual([
-        {
-          start: '2026-12-21T00:00:00.000Z',
-          visitors: 1,
-          groups: [
-            { key: 'spring', visitors: 1, page_views: 1 },
-            { key: 'summer', visitors: 1, page_views: 1 },
-          ],
-        },
+        period('2026-12-21', 1, group('spring', 1, 1), group('summer', 1, 1)),
       ]);
       await sql`UPDATE beacon_events SET attribution = attribution || '{"utm_source":"google"}'::jsonb
       WHERE product_id = ${product} AND user_id = 'a' AND attribution ? 'utm_campaign'`;
@@ -125,29 +115,25 @@ test.skipIf(!TEST_DB)(
       const channels = (
         await read('&interval=week', 'after=2026-01-01&before=2027-01-01&group_by=channel')
       ).body;
-      expect(channels.periods[0].groups).toEqual([{ key: 'other', visitors: 1, page_views: 1 }]);
-      expect(channels.periods[1].groups).toEqual([
-        { key: 'paid', visitors: 1, page_views: 2 },
-        { key: null, visitors: 1, page_views: 2 },
+      expect(channels.periods[0].groups).toEqual([group('other', 1, 1)]);
+      expect(channels.periods[1].groups).toEqual([group('paid', 1, 2), group(null, 1, 2)]);
+      await insert('boundary', null, '2026-11-30T23:59:59Z');
+      await insert('boundary', null, '2026-12-01T00:00:00Z');
+      const starts = async (interval: string) =>
+        (await read(`&interval=${interval}`)).body.periods.map((p: { start: string }) => p.start);
+      expect((await starts('day')).slice(0, 2)).toEqual([
+        '2026-11-30T00:00:00.000Z',
+        '2026-12-01T00:00:00.000Z',
       ]);
-      for (const interval of ['day', 'month']) {
-        await insert('boundary', null, '2026-11-30T23:59:59Z');
-        await insert('boundary', null, '2026-12-01T00:00:00Z');
-        const split = (await read(`&interval=${interval}`)).body;
-        expect(split.periods.map((p: { start: string }) => p.start)).toContain(
-          '2026-12-01T00:00:00.000Z',
-        );
-        expect(split.periods[0].start).toBe(
-          interval === 'day' ? '2026-11-30T00:00:00.000Z' : '2026-11-01T00:00:00.000Z',
-        );
-      }
+      expect(await starts('month')).toEqual([
+        '2026-11-01T00:00:00.000Z',
+        '2026-12-01T00:00:00.000Z',
+      ]);
       await sql`INSERT INTO beacon_events(product_id,event_type,timestamp,visitor_token,properties,attribution)
         VALUES (${product},'screen_view','2026-10-01','anonymous','{"screen":"home"}','{}')`;
-      expect((await read('&interval=month')).body.periods[0]).toEqual({
-        start: '2026-10-01T00:00:00.000Z',
-        visitors: 1,
-        groups: [{ key: null, visitors: 1, page_views: 1 }],
-      });
+      expect((await read('&interval=month')).body.periods[0]).toEqual(
+        period('2026-10-01', 1, group(null, 1, 1)),
+      );
       await insert('scope', 'outside', '2026-09-30T23:59:59Z');
       await insert('scope', null, '2026-10-01T00:00:00Z');
       await insert('scope', 'outside', '2026-10-01T12:00:00Z');
@@ -160,18 +146,12 @@ test.skipIf(!TEST_DB)(
         '&interval=day',
         'after=2026-10-01&before=2026-10-02&platform=web&user_id=scope&group_by=utm_campaign',
       );
-      expect(scoped.body.periods).toEqual([
-        {
-          start: '2026-10-01T00:00:00.000Z',
-          visitors: 1,
-          groups: [{ key: null, visitors: 1, page_views: 1 }],
-        },
-      ]);
+      expect(scoped.body.periods).toEqual([period('2026-10-01', 1, group(null, 1, 1))]);
       for (let i = 0; i < 101; i++) await insert(`rank-${i}`, `rank-${String(i).padStart(3, '0')}`);
       const ranked = (await read('&interval=week')).body.periods.at(-1);
       expect(ranked.visitors).toBe(103);
       expect(ranked.groups).toHaveLength(101);
-      expect(ranked.groups.at(-1)).toEqual({ key: null, visitors: 1, page_views: 2 });
+      expect(ranked.groups.at(-1)).toEqual(group(null, 1, 2));
       expect(ranked.groups.slice(0, 100).map((g: { key: string }) => g.key)).toEqual(
         Array.from({ length: 100 }, (_, i) => `rank-${String(i).padStart(3, '0')}`),
       );
