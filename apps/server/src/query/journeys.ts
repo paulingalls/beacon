@@ -4,8 +4,13 @@ import { errorResponse } from '../api/errors';
 import { buildFilters, parseCommonParams, QueryParamError } from '../api/params';
 import { reportedPage } from './page';
 
-type Page = { page: string; timestamp: string };
-type Journey = { product_id: string; pages: Page[] };
+function topPages(sql: Sql, position: 'entry' | 'exit') {
+  return sql`(
+    SELECT COALESCE(jsonb_agg(jsonb_build_object('page', page, 'journeys', n)
+      ORDER BY n DESC, page COLLATE "C"), '[]'::jsonb)
+    FROM (SELECT ${sql(position)} AS page, count(*)::int AS n FROM sessions
+      GROUP BY 1 ORDER BY n DESC, ${sql(position)} COLLATE "C" LIMIT 100) AS ranked)`;
+}
 
 export function createJourneysHandler(sql: Sql): Handler {
   return async (c) => {
@@ -13,6 +18,19 @@ export function createJourneysHandler(sql: Sql): Handler {
       const common = parseCommonParams(c);
       const visitor = c.req.query('visitor_token')?.trim() || undefined;
       const campaign = c.req.query('utm_campaign')?.trim() || undefined;
+      const byVisitor = Boolean(common.userId || visitor);
+      // Every visitor's trail would grow with traffic, so it is built only for one visitor.
+      const detail = byVisitor
+        ? sql`, jsonb_agg(jsonb_build_object('page', page, 'timestamp',
+            to_char(timestamp AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'))
+            ORDER BY timestamp, event_id) AS trail,
+            min(timestamp) AS started,
+            (array_agg(event_id ORDER BY timestamp, event_id))[1] AS first_id`
+        : sql``;
+      const trails = byVisitor
+        ? sql`, COALESCE((SELECT jsonb_agg(jsonb_build_object('product_id', product_id, 'pages', trail)
+            ORDER BY product_id, started, first_id) FROM sessions), '[]'::jsonb) AS journeys`
+        : sql``;
       let scope = sql`WHERE timestamp >= ${common.after} AND timestamp < ${common.before}`;
       if (common.productId) scope = sql`${scope} AND product_id = ${common.productId}`;
       if (common.platform) scope = sql`${scope} AND platform = ${common.platform}`;
@@ -34,8 +52,10 @@ export function createJourneysHandler(sql: Sql): Handler {
             ) AS session FROM previous
         ), sessions AS (
           SELECT product_id, identity, session,
-            jsonb_agg(jsonb_build_object('page', page, 'timestamp', to_char(timestamp AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')) ORDER BY timestamp, event_id) AS pages,
-            min(timestamp) AS started, (array_agg(event_id ORDER BY timestamp, event_id))[1] AS first_id
+            array_agg(page ORDER BY timestamp, event_id) AS pages,
+            (array_agg(page ORDER BY timestamp, event_id))[1] AS entry,
+            (array_agg(page ORDER BY timestamp DESC, event_id DESC))[1] AS exit
+            ${detail}
           FROM numbered
           GROUP BY product_id, identity, session
           HAVING (${common.userId ?? null}::text IS NULL OR bool_or(user_id = ${common.userId ?? null}))
@@ -44,42 +64,22 @@ export function createJourneysHandler(sql: Sql): Handler {
         )
         SELECT (SELECT count(*)::int FROM valid WHERE identity IS NULL
           AND (${campaign ?? null}::text IS NULL OR campaign = ${campaign ?? null})
-          AND ${!common.userId && !visitor}) AS excluded,
-          COALESCE((SELECT jsonb_agg(jsonb_build_object('product_id', product_id, 'pages', pages)
-            ORDER BY product_id, started, first_id) FROM sessions), '[]'::jsonb) AS journeys`;
+          AND ${!byVisitor}) AS excluded,
+          (SELECT count(*)::int FROM sessions) AS total,
+          (SELECT COALESCE(jsonb_agg(jsonb_build_object('pages', pages, 'journeys', n)
+            ORDER BY n DESC, pages COLLATE "C"), '[]'::jsonb)
+            FROM (SELECT pages, count(*)::int AS n FROM sessions
+              GROUP BY pages ORDER BY n DESC, pages COLLATE "C" LIMIT 100) AS ranked) AS paths,
+          ${topPages(sql, 'entry')} AS entries,
+          ${topPages(sql, 'exit')} AS exits
+          ${trails}`;
       const result = rows[0];
       if (!result) throw new Error('journeys query returned no result');
-      const journeys = result.journeys as Journey[];
-      const paths = new Map<string, { pages: string[]; journeys: number }>();
-      const entries = new Map<string, number>();
-      const exits = new Map<string, number>();
-      for (const journey of journeys) {
-        const pages = journey.pages.map((p) => p.page);
-        const key = JSON.stringify(pages);
-        const path = paths.get(key) ?? { pages, journeys: 0 };
-        path.journeys++;
-        paths.set(key, path);
-        const entry = pages[0] as string;
-        const exit = pages[pages.length - 1] as string;
-        entries.set(entry, (entries.get(entry) ?? 0) + 1);
-        exits.set(exit, (exits.get(exit) ?? 0) + 1);
-      }
-      const compare = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
-      const counts = (values: Map<string, number>) =>
-        [...values]
-          .map(([page, journeys]) => ({ page, journeys }))
-          .sort((a, b) => b.journeys - a.journeys || compare(a.page, b.page))
-          .slice(0, 100);
       return c.json({
-        paths: [...paths.values()]
-          .sort(
-            (a, b) =>
-              b.journeys - a.journeys || compare(JSON.stringify(a.pages), JSON.stringify(b.pages)),
-          )
-          .slice(0, 100),
-        entries: counts(entries),
-        exits: counts(exits),
-        total_journeys: journeys.length,
+        paths: result.paths,
+        entries: result.entries,
+        exits: result.exits,
+        total_journeys: result.total,
         excluded_page_events: result.excluded,
         filters: {
           ...buildFilters(common),
@@ -87,7 +87,7 @@ export function createJourneysHandler(sql: Sql): Handler {
           ...(visitor ? { visitor_token: visitor } : {}),
           ...(campaign ? { utm_campaign: campaign } : {}),
         },
-        ...(common.userId || visitor ? { journeys } : {}),
+        ...(byVisitor ? { journeys: result.journeys } : {}),
       });
     } catch (err) {
       if (err instanceof QueryParamError)

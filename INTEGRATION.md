@@ -362,10 +362,9 @@ Campaign and source performance breakdown with conversion data.
 GET /analytics/journeys?product_id=clipcast&utm_campaign=spring&after=2026-03-01
 ```
 
-Top page paths, entry and exit pages per 30-minute page session, with a count of
-unidentified page events left out. A `user_id` or `visitor_token` filter adds that
-visitor's timestamped journeys. A trail across login is one journey once
-`POST /identify` has run, and two if it has not. Contract: `docs/requirements/query-api.md` §5.4.
+Top page paths, entry and exit pages per 30-minute page session, with a count of unidentified
+page events left out. `user_id` or `visitor_token` adds that visitor's timestamped journeys. A trail
+across login is one journey once `POST /identify` has run. See `docs/requirements/query-api.md` §5.4.
 
 ## Admin dashboard
 

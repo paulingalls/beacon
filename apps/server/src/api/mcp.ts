@@ -13,7 +13,8 @@ const common = {
 };
 const tools = {
   journeys: {
-    description: 'Summarize page journeys; identity filters include timestamped detail.',
+    description:
+      'Show the order people move through pages or screens: the top 100 paths, entry pages and exit pages. A gap over 30 minutes starts a new journey. Add user_id or visitor_token for that visitor’s timestamped pages.',
     inputSchema: {
       ...common,
       visitor_token: z.string().optional().describe('Visitor filter'),
