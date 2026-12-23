@@ -159,6 +159,24 @@ describe.skipIf(!TEST_DB)('journeys over captured HTTP', () => {
       const padded = await read(`&utm_campaign=${encodeURIComponent(key)}`);
       expect(padded.paths).toEqual([{ pages: ['/padded'], journeys: 1 }]);
       expect(padded.filters.utm_campaign).toBe(key);
+      await sql`INSERT INTO beacon_events (product_id,event_type,timestamp,visitor_token,properties)
+        VALUES ('journeys','page_view','2031-02-01T00:00:00Z','partition','{"path":"/a-start"}'),
+               ('journeys','page_view','2031-02-01T00:40:00Z','partition','{"path":"/a-later"}'),
+               ('journeys-other','page_view','2031-02-01T00:20:00Z','partition','{"path":"/b-middle"}'),
+               ('journeys','page_view','2031-02-01T00:00:00Z','interleaved','{"path":"/a-one"}'),
+               ('journeys','page_view','2031-02-01T00:10:00Z','interleaved','{"path":"/a-two"}'),
+               ('journeys-other','page_view','2031-02-01T00:05:00Z','interleaved','{"path":"/b-one"}')`;
+      const unfiltered = await fetch(`${url}/journeys?after=2031-02-01&before=2031-02-02`);
+      expect(unfiltered.status).toBe(200);
+      const products = await unfiltered.json();
+      expect(products.total_journeys).toBe(5);
+      expect(products.paths).toEqual([
+        { pages: ['/a-later'], journeys: 1 },
+        { pages: ['/a-one', '/a-two'], journeys: 1 },
+        { pages: ['/a-start'], journeys: 1 },
+        { pages: ['/b-middle'], journeys: 1 },
+        { pages: ['/b-one'], journeys: 1 },
+      ]);
     } finally {
       host.stop(true);
       await beacon.shutdown();
