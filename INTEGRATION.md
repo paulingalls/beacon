@@ -362,7 +362,9 @@ A built-in dashboard is available at `/analytics/dashboard` (configurable). It r
 
 ## Agent integration
 
-Beacon's query API is designed for direct use by AI agents. The `/analytics/schema` endpoint provides full introspection so an agent can discover the data model and construct appropriate queries without prior knowledge. Beacon can also be exposed as an MCP server, enabling Claude (via Claude Code, chat, or custom agent configurations) to connect directly and query analytics across the full PI Innovations portfolio.
+Beacon's query API is designed for direct use by AI agents. The `/analytics/schema` endpoint provides full introspection so an agent can discover the data model and construct appropriate queries without prior knowledge. Beacon also serves MCP over stateless Streamable HTTP at `/analytics/mcp`, enabling Claude (via Claude Code, chat, or custom agent configurations) to connect directly and query analytics across the full PI Innovations portfolio.
+
+The read-only credential, the Claude Code setup command and the tool list are in [`docs/AGENT_ACCESS.md`](./docs/AGENT_ACCESS.md).
 
 ## Configuration reference
 
@@ -482,20 +484,3 @@ A persistence failure returns 500 and rolls back database changes, including the
 purged memory stays discarded, and the DELETE is safe to retry. Stop emitting events for the user:
 events emitted after the call are the caller's responsibility. Call the instance buffering those
 events; this endpoint does not coordinate other Beacon instances or prevent future associations.
-
-### Agent read credential
-
-Generate an independent optional query secret with `openssl rand -hex 32` and set
-`QUERY_TOKEN` in the server environment. Give agents only that credential in their
-agent environment. It reads every product in the deployment; per-product isolation
-is not provided. It cannot erase events, identify visitors, create short links or
-open the dashboard. These routes keep their existing admin/trusted-ingest rules.
-
-With the server running locally and QUERY_TOKEN exported in the agent shell:
-
-```sh
-curl --fail -H "Authorization: Bearer $QUERY_TOKEN" http://localhost:8080/analytics/schema
-```
-
-The five GET routes listed above accept the query token and share the existing
-query limiter. No MCP endpoint is provided yet.

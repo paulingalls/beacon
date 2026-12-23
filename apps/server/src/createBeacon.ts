@@ -5,6 +5,7 @@ import { adminGate, erasureGate, queryGate } from './api/auth';
 import { createErasureHandler } from './api/erasure';
 import { createIdentifyHandler } from './api/identify';
 import { createIngestHandler } from './api/ingest';
+import { createMcpHandler } from './api/mcp';
 import { RateLimiter, rateLimitGate } from './api/rateLimit';
 import { createDashboardHandler } from './dashboard/index';
 import { EventBuffer } from './events/buffer';
@@ -259,16 +260,21 @@ export function createBeacon(
     hashIPs: config.hashIPs,
     ipPolicy,
   });
-  apiRouter.get('/schema', read, limit, createSchemaHandler(sql, { basePath }));
+  const queries = new Hono();
+  const schema = createSchemaHandler(sql, { basePath });
+  const aggregate = createAggregateHandler(sql);
+  const funnel = createFunnelHandler(sql);
+  const attribution = createAttributionHandler(sql, { channelMapping: config.channelMapping });
+  queries.get('/schema', schema);
+  queries.get('/aggregate', aggregate);
+  queries.get('/funnel', funnel);
+  queries.get('/attribution', attribution);
+  apiRouter.all('/mcp', read, limit, createMcpHandler(queries));
+  apiRouter.get('/schema', read, limit, schema);
   apiRouter.get('/events', read, limit, createEventsHandler(sql));
-  apiRouter.get('/aggregate', read, limit, createAggregateHandler(sql));
-  apiRouter.get('/funnel', read, limit, createFunnelHandler(sql));
-  apiRouter.get(
-    '/attribution',
-    read,
-    limit,
-    createAttributionHandler(sql, { channelMapping: config.channelMapping }),
-  );
+  apiRouter.get('/aggregate', read, limit, aggregate);
+  apiRouter.get('/funnel', read, limit, funnel);
+  apiRouter.get('/attribution', read, limit, attribution);
 
   // Admin dashboard (REQUIREMENTS.md §9): a server-rendered HTML page that consumes
   // the query routes above via the browser. Admin access only; no
