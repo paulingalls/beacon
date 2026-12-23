@@ -372,9 +372,8 @@ A built-in dashboard is available at `/analytics/dashboard` (configurable). It r
 
 ## Agent integration
 
-Beacon's query API is designed for direct use by AI agents. The `/analytics/schema` endpoint provides full introspection so an agent can discover the data model and construct appropriate queries without prior knowledge. Beacon also serves MCP over stateless Streamable HTTP at `/analytics/mcp`, enabling Claude (via Claude Code, chat, or custom agent configurations) to connect directly and query analytics across the full PI Innovations portfolio.
-
-The read-only credential, the Claude Code setup command and the tool list are in [`docs/AGENT_ACCESS.md`](./docs/AGENT_ACCESS.md).
+Agent credentials, MCP setup and tools: [`docs/AGENT_ACCESS.md`](./docs/AGENT_ACCESS.md).
+Short-link listing over HTTP and MCP: [contract](./docs/requirements/events-and-shortener.md#get-short--list-short-links).
 
 ## Configuration reference
 

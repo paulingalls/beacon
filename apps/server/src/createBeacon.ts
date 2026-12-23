@@ -1,7 +1,7 @@
 import type { BufferStats } from '@pi-innovations/beacon-sdk';
 import { track as trackEvent } from '@pi-innovations/beacon-sdk/hono';
 import { type Context, Hono, type MiddlewareHandler } from 'hono';
-import { adminGate, erasureGate, queryGate } from './api/auth';
+import { adminGate, erasureGate, isAdmin, queryGate } from './api/auth';
 import { createErasureHandler } from './api/erasure';
 import { createIdentifyHandler } from './api/identify';
 import { createIngestHandler } from './api/ingest';
@@ -18,6 +18,7 @@ import { createJourneysHandler } from './query/journeys';
 import { createSchemaHandler } from './query/schema';
 import { ShortLinkCache } from './shortener/cache';
 import { createCreateHandler } from './shortener/create';
+import { createShortListHandler } from './shortener/list';
 import { createRedirectHandler } from './shortener/redirect';
 import {
   type CreatedShortLink,
@@ -267,6 +268,7 @@ export function createBeacon(
   const aggregate = createAggregateHandler(sql);
   const funnel = createFunnelHandler(sql);
   const attribution = createAttributionHandler(sql, { channelMapping: config.channelMapping });
+  queries.get('/short_links', createShortListHandler(sql, config.shortDomain ?? ''));
   queries.get('/journeys', journeys);
   queries.get('/schema', schema);
   queries.get('/aggregate', aggregate);
@@ -294,6 +296,12 @@ export function createBeacon(
     ttl: config.shortLinkCacheTTL,
   });
   const shortenerRouter = new Hono();
+  shortenerRouter.get(
+    '/short',
+    read,
+    limit,
+    createShortListHandler(sql, shortDomain, (c) => isAdmin(c, { isAdmin: config.isAdmin })),
+  );
   shortenerRouter.post(
     '/short',
     adminGate({ isAdmin: config.isAdmin }),

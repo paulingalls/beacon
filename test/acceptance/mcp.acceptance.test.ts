@@ -59,6 +59,7 @@ test('MCP discovery, endpoint errors, authorization and shared quota over HTTP',
       'funnel',
       'journeys',
       'schema',
+      'short_links',
     ]);
     expect(tools.find((tool) => tool.name === 'attribution')?.description).toBe(
       'Measure campaign clicks, distinct visitors and conversions across products, including view-event UTM properties and short-link clicks.',
