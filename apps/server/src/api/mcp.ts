@@ -13,7 +13,8 @@ const common = {
 };
 const tools = {
   short_links: {
-    description: 'List short links and stored click counts, with trimmed destinations.',
+    description:
+      'List short links, newest first, with click counts. Destinations show only origin, path and utm_* values.',
     inputSchema: {
       product_id: z.string().optional(),
       limit: z.number().int().optional(),
