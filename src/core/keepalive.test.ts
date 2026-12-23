@@ -40,7 +40,10 @@ test('keepalive includes 20,000 characters but excludes 20,001', async () => {
   for (const length of [20_000, 20_001]) {
     const request = await send(length - base);
     expect(String(request.body)).toHaveLength(length);
-    expect(request.keepalive === true).toBe(length === 20_000);
+    expect({ length, keepalive: request.keepalive === true }).toEqual({
+      length,
+      keepalive: length === 20_000,
+    });
     expect(JSON.parse(String(request.body)).events).toHaveLength(1);
   }
 });
