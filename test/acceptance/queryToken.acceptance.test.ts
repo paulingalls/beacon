@@ -125,6 +125,7 @@ describe.skipIf(!TEST_DB)('deployment query credential over a captured socket', 
       }
       const { app, beacon } = buildServer({
         DATABASE_URL: TEST_DB,
+        PRODUCT_ID: 'query-capture',
         QUERY_TOKEN: query,
       } as ServerEnv);
       const host = new Hono();

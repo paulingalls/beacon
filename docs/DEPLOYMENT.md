@@ -487,21 +487,7 @@ by successful HTTP health and a fresh Docker healthcheck. The dashboard loads Ch
 `https://cdn.jsdelivr.net/npm/chart.js` in the browser; that existing browser-side
 CDN dependency needs browser internet access and is not server outbound traffic.
 
-## Related
-
-- [`deploy/beacon-integrity.sh`](../deploy/beacon-integrity.sh) — root checker; [service](../deploy/beacon-integrity.service) and [timer](../deploy/beacon-integrity.timer).
-
-- [`deploy/beacon-deploy.sh`](../deploy/beacon-deploy.sh) — external pull runner.
-- [`deploy/beacon-deploy.service`](../deploy/beacon-deploy.service) — deploy service.
-- [`deploy/beacon-deploy.timer`](../deploy/beacon-deploy.timer) — minute timer.
-- [`deploy/beacon.service`](../deploy/beacon.service) — systemd unit.
-- [`deploy/Caddyfile`](../deploy/Caddyfile) — reverse proxy / TLS.
-- [`scripts/provision-droplet.sh`](../scripts/provision-droplet.sh) — provisioning.
-- [`scripts/deploy.sh`](../scripts/deploy.sh) — on-droplet deploy + rollback.
-- [`.github/workflows/deploy.yml`](../.github/workflows/deploy.yml) — autodeploy.
-- [`BRANCH_PROTECTION.md`](./BRANCH_PROTECTION.md) — develop/main split.
-
-### Agent read credential
+## Agent read credential
 
 Generate an independent optional query secret with `openssl rand -hex 32` and set
 `QUERY_TOKEN` in the server environment. Give agents only that credential in their
@@ -517,3 +503,17 @@ curl --fail -H "Authorization: Bearer $QUERY_TOKEN" http://localhost:8080/analyt
 
 The five GET routes listed above accept the query token and share the existing
 query limiter. No MCP endpoint is provided yet.
+
+## Related
+
+- [`deploy/beacon-integrity.sh`](../deploy/beacon-integrity.sh) — root checker; [service](../deploy/beacon-integrity.service) and [timer](../deploy/beacon-integrity.timer).
+
+- [`deploy/beacon-deploy.sh`](../deploy/beacon-deploy.sh) — external pull runner.
+- [`deploy/beacon-deploy.service`](../deploy/beacon-deploy.service) — deploy service.
+- [`deploy/beacon-deploy.timer`](../deploy/beacon-deploy.timer) — minute timer.
+- [`deploy/beacon.service`](../deploy/beacon.service) — systemd unit.
+- [`deploy/Caddyfile`](../deploy/Caddyfile) — reverse proxy / TLS.
+- [`scripts/provision-droplet.sh`](../scripts/provision-droplet.sh) — provisioning.
+- [`scripts/deploy.sh`](../scripts/deploy.sh) — on-droplet deploy + rollback.
+- [`.github/workflows/deploy.yml`](../.github/workflows/deploy.yml) — autodeploy.
+- [`BRANCH_PROTECTION.md`](./BRANCH_PROTECTION.md) — develop/main split.
