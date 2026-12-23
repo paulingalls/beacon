@@ -506,6 +506,4 @@ writes can change counts. Only empty attribution on page and screen views with
 valid campaign properties is filled; properties remain unchanged. Each batch
 commits separately. A database error exits nonzero; earlier committed batches
 survive, and rerunning `--apply` completes the remaining eligible rows. A failed
-run reports failure rather than successful totals. No production execution is
-part of implementation verification; package-command preview/apply/rerun forms
-are exercised against the test database by the backfill acceptance suite.
+run reports failure rather than successful totals.

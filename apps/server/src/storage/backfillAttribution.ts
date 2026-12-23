@@ -47,14 +47,14 @@ async function backfill(sql: Sql, apply: boolean): Promise<Map<string, number>> 
 
 if (import.meta.main) {
   let sql: Sql | undefined;
+  const args = process.argv.slice(2);
+  const apply = args.includes('--apply');
   try {
-    const args = process.argv.slice(2);
     if (args.length > 1 || args.some((arg) => arg !== '--apply'))
       throw new Error('Usage: backfill:attribution [--apply]');
     const connectionString = process.env.DATABASE_URL;
     if (!connectionString) throw new Error('DATABASE_URL is required');
     sql = createDb({ connectionString, caCertPath: process.env.DATABASE_CA_CERT });
-    const apply = args.includes('--apply');
     const counts = await backfill(sql, apply);
     console.log(apply ? 'Applied' : 'Preview');
     for (const [product, count] of [...counts].sort(([a], [b]) => a.localeCompare(b)))
@@ -62,7 +62,9 @@ if (import.meta.main) {
     console.log(`Total: ${[...counts.values()].reduce((sum, count) => sum + count, 0)}`);
   } catch (error) {
     console.error(
-      `Backfill failed; earlier batches may be committed. Rerun to complete: ${String(error)}`,
+      apply
+        ? `Backfill failed; earlier batches may be committed. Rerun to complete: ${String(error)}`
+        : `Backfill preview failed; nothing was changed: ${String(error)}`,
     );
     process.exitCode = 1;
   } finally {
