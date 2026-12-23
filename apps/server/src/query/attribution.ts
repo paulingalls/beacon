@@ -88,7 +88,10 @@ export function createAttributionHandler(sql: Sql, opts: AttributionHandlerOptio
       const rawInterval = c.req.query('interval')?.trim();
       if (rawInterval) {
         if (!(ATTRIBUTION_INTERVALS as readonly string[]).includes(rawInterval))
-          throw new QueryParamError('interval', 'interval must be day, week or month');
+          throw new QueryParamError(
+            'interval',
+            `'interval' must be one of: ${ATTRIBUTION_INTERVALS.join(', ')}`,
+          );
         interval = rawInterval as AttributionInterval;
         if (c.req.query('conversion_event')?.trim())
           throw new QueryParamError(
