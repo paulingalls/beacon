@@ -38,7 +38,11 @@ for (const failure of [
   'failed install',
   'success',
 ]) {
-  test(`deploy runtime: ${failure}`, async () => {
+  const name =
+    failure === 'success'
+      ? 'deploy on the pinned runtime installs, migrates and restarts the new commit'
+      : `deploy stopped by ${failure} restores the previous commit without a restart`;
+  test(name, async () => {
     const dir = mkdtempSync(join(tmpdir(), 'beacon-runtime-'));
     const app = join(dir, 'app');
     const calls = join(dir, 'calls');
