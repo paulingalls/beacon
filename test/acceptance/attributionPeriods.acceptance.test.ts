@@ -25,9 +25,12 @@ test.skipIf(!TEST_DB)(
     app.use('*', beacon.middleware());
     app.route(beacon.basePath, beacon.router());
     const server = Bun.serve({ port: 0, fetch: app.fetch });
-    const read = async (extra = '') => {
+    const read = async (
+      extra = '',
+      scope = 'after=2026-01-01&before=2027-01-01&group_by=utm_campaign',
+    ) => {
       const response = await fetch(
-        `http://localhost:${server.port}${beacon.basePath}/attribution?product_id=${product}&after=2026-01-01&before=2027-01-01&group_by=utm_campaign${extra}`,
+        `http://localhost:${server.port}${beacon.basePath}/attribution?product_id=${product}&${scope}${extra}`,
         { headers: { Authorization: 'Bearer query' } },
       );
       return { status: response.status, body: await response.json() };
@@ -90,7 +93,10 @@ test.skipIf(!TEST_DB)(
       ]) {
         const invalid = await read(`&interval=${interval}`);
         expect(invalid.status).toBe(400);
-        expect(invalid.body.error.code).toBe('INVALID_PARAMETER');
+        expect(invalid.body.error).toMatchObject({
+          code: 'INVALID_PARAMETER',
+          parameter: interval.includes('&') ? 'conversion_event' : 'interval',
+        });
       }
       expect((await read('&conversion_event=signup')).body).toEqual({
         group_by: 'utm_campaign',
@@ -116,11 +122,9 @@ test.skipIf(!TEST_DB)(
       WHERE product_id = ${product} AND user_id = 'a' AND attribution ? 'utm_campaign'`;
       await sql`UPDATE beacon_events SET attribution = '{"utm_source":"unknown"}'::jsonb
       WHERE product_id = ${product} AND user_id = 'prior'`;
-      const channelResponse = await fetch(
-        `http://localhost:${server.port}${beacon.basePath}/attribution?product_id=${product}&after=2026-01-01&before=2027-01-01&group_by=channel&interval=week`,
-        { headers: { Authorization: 'Bearer query' } },
-      );
-      const channels = await channelResponse.json();
+      const channels = (
+        await read('&interval=week', 'after=2026-01-01&before=2027-01-01&group_by=channel')
+      ).body;
       expect(channels.periods[0].groups).toEqual([{ key: 'other', visitors: 1, page_views: 1 }]);
       expect(channels.periods[1].groups).toEqual([
         { key: 'paid', visitors: 1, page_views: 2 },
@@ -146,14 +150,17 @@ test.skipIf(!TEST_DB)(
       });
       await insert('scope', 'outside', '2026-09-30T23:59:59Z');
       await insert('scope', null, '2026-10-01T00:00:00Z');
+      await insert('scope', 'outside', '2026-10-01T12:00:00Z');
       await insert('scope', 'outside', '2026-10-02T00:00:00Z');
       await sql`UPDATE beacon_events SET platform = 'ios'
-        WHERE product_id = ${product} AND user_id = 'scope' AND attribution ? 'utm_campaign'`;
-      const scopedResponse = await fetch(
-        `http://localhost:${server.port}${beacon.basePath}/attribution?product_id=${product}&after=2026-10-01&before=2026-10-02&platform=web&user_id=scope&group_by=utm_campaign&interval=day`,
-        { headers: { Authorization: 'Bearer query' } },
+        WHERE product_id = ${product} AND user_id = 'scope' AND timestamp = '2026-10-01T12:00:00Z'`;
+      await sql`INSERT INTO beacon_events(product_id,event_type,timestamp,user_id,properties,attribution)
+        VALUES (${`${product}-other`},'page_view','2026-10-01T06:00:00Z','scope','{"path":"/"}','{"utm_campaign":"outside"}')`;
+      const scoped = await read(
+        '&interval=day',
+        'after=2026-10-01&before=2026-10-02&platform=web&user_id=scope&group_by=utm_campaign',
       );
-      expect((await scopedResponse.json()).periods).toEqual([
+      expect(scoped.body.periods).toEqual([
         {
           start: '2026-10-01T00:00:00.000Z',
           visitors: 1,
@@ -171,7 +178,7 @@ test.skipIf(!TEST_DB)(
     } finally {
       server.stop(true);
       await beacon.shutdown();
-      await sql`DELETE FROM beacon_events WHERE product_id = ${product}`;
+      await sql`DELETE FROM beacon_events WHERE product_id IN (${product}, ${`${product}-other`})`;
       await closeDb(sql);
     }
   },
