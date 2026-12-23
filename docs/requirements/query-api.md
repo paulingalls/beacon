@@ -149,7 +149,14 @@ Cursor-based pagination using `event_id`. Events are returned in reverse chronol
 }
 ```
 
-Time-based groupings (`day`, `hour`, `week`, `month`, `page`) use `date_trunc` in Postgres. Dimension groupings return the top 100 groups by value, descending.
+Time-based groupings (`day`, `hour`, `week`, `month`) use `date_trunc` in Postgres. Dimension groupings return the top 100 groups by value, descending.
+
+For `group_by=page`, keys are `properties.screen` on `screen_view` and
+`properties.path` on `page_view`. Other event types and missing or empty page
+names are excluded. Groups rank by the requested metric (top 100, key breaks ties).
+Only page groups also carry numeric `unique_visitors`, computed in the same query
+for every metric using distinct `COALESCE(user_id, visitor_token)`; absent identities
+do not count as visitors.
 
 #### `GET /analytics/funnel`
 
@@ -224,10 +231,3 @@ Error codes: `INVALID_PARAMETER`, `MISSING_PARAMETER`, `RATE_LIMITED`, `UNAUTHOR
 HTTP status codes: `400` for invalid/missing params, `403` for unauthorized, `429` for rate limited, `500` for internal errors.
 
 ---
-
-For `group_by=page`, keys are `properties.screen` on `screen_view` and
-`properties.path` on `page_view`. Other event types and missing or empty page
-names are excluded. Groups rank by the requested metric (top 100, key breaks ties).
-Only page groups also carry numeric `unique_visitors`, computed in the same query
-for every metric using distinct `COALESCE(user_id, visitor_token)`; absent identities
-do not count as visitors.

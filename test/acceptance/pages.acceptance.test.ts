@@ -14,7 +14,7 @@ describe.skipIf(!TEST_DB)('reported pages over HTTP', () => {
       productId: 'pages',
       postgres: { connectionString: TEST_DB as string },
       isAdmin: () => true,
-      getUserId: (c) => c.req.header('x-user') ?? null,
+      getUserId: (c) => c.req.header('x-user') || null,
       flushInterval: 60000,
     });
     const app = new Hono();
@@ -55,18 +55,18 @@ describe.skipIf(!TEST_DB)('reported pages over HTTP', () => {
       await captured.flush();
       const read = async (extra = '') => {
         const res = await fetch(
-          `${url}/aggregate?after=2031-01-01&before=2031-01-02&group_by=page${extra}`,
+          `${url}/aggregate?product_id=pages&after=2031-01-01&before=2031-01-02&group_by=page${extra}`,
         );
         expect(res.status).toBe(200);
         return (await res.json()).groups;
       };
-      const expected = ['/pricing', 'Home'].map((key) => ({ key, value: 5, unique_visitors: 2 }));
+      const expected = ['/pricing', 'Home'].map((key) => ({ key, value: 5, unique_visitors: 3 }));
       expect(await read()).toEqual(expected);
       expect(await read('&metric=unique_visitors')).toEqual(
-        expected.map((r) => ({ ...r, value: 2 })),
+        expected.map((r) => ({ ...r, value: 3 })),
       );
       expect(await read('&event_type=custom')).toEqual([]);
-      const current = await fetch(`${url}/aggregate?group_by=page`);
+      const current = await fetch(`${url}/aggregate?product_id=pages&group_by=page`);
       expect(current.status).toBe(200);
       expect((await current.json()).groups).toEqual([]);
       await sql`INSERT INTO beacon_events (product_id, event_type, timestamp, properties, visitor_token)
