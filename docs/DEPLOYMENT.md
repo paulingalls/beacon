@@ -216,7 +216,8 @@ sudo systemctl enable --now beacon
 | `PORT` | no | HTTP port (default `8080`); also used by the container HEALTHCHECK. |
 | `HOST` | no | Listen address: default `127.0.0.1` on the host, `0.0.0.0` in the Docker image; set explicitly to override. Host Caddy proxies to `localhost:8080`. |
 | `RETENTION_DAYS` | optional | Unset or 0 = disabled. Positive finite decimal days enable pruning; invalid or unrepresentable cutoff values fail startup before resources are created. |
-| `ADMIN_TOKEN` | set in prod | Bearer token gating dashboard + query API. **Unset ⇒ those surfaces fail closed (403).** |
+| `ADMIN_TOKEN` | set in prod | Bearer token gating dashboard + query API. **Unset ⇒ admin access fails closed (403); QUERY_TOKEN can still authorize reads.** |
+| `QUERY_TOKEN` | optional | Independent read-only bearer for GET `/analytics/schema`, `/analytics/events`, `/analytics/aggregate`, `/analytics/funnel`, `/analytics/attribution`. Reads every product in this deployment. Unset or empty disables it. Must differ from ADMIN_TOKEN and TRUSTED_INGEST_TOKEN; collisions throw at startup naming variables only. See [`AGENT_ACCESS.md`](./AGENT_ACCESS.md). |
 | `REFERRER_MODE` | unset (`raw`) | Optional `raw`, `origin`, or `origin-and-path`. Server policy for all newly stored referrers, including trusted ingest, track, and short-link clicks. Scrubbing omits invalid or non-HTTP(S) referrers and removes credentials, query, and fragment. Landing-URL attribution is unchanged. Invalid modes fail startup. |
 | `IP_MODE` | unset | Optional `sha256`, `daily-salt`, or `none`; unset preserves legacy SHA-256. Invalid values fail startup. Daily salts rotate at UTC midnight, stay in memory, and differ across restarts/replicas. `none` omits stored IPs while keeping in-memory rate limits. |
 | `TRUSTED_INGEST_TOKEN` | set for s2s | Bearer secret authorizing a trusted caller to assert per-event `user_id`/`context` in the ingest body (M2). **Unset ⇒ trusted ingest disabled (anonymous-only).** See [`OPERATIONS.md`](./OPERATIONS.md) for rotation. |
@@ -488,7 +489,6 @@ CDN dependency needs browser internet access and is not server outbound traffic.
 ## Related
 
 - [`deploy/beacon-integrity.sh`](../deploy/beacon-integrity.sh) — root checker; [service](../deploy/beacon-integrity.service) and [timer](../deploy/beacon-integrity.timer).
-
 - [`deploy/beacon-deploy.sh`](../deploy/beacon-deploy.sh) — external pull runner.
 - [`deploy/beacon-deploy.service`](../deploy/beacon-deploy.service) — deploy service.
 - [`deploy/beacon-deploy.timer`](../deploy/beacon-deploy.timer) — minute timer.

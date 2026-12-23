@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.3.0 — 2026-12-22
+
+- Serve MCP over stateless Streamable HTTP at `{basePath}/mcp`, so Claude Code can query Beacon. Four tools (`schema`, `aggregate`, `funnel`, `attribution`) return the matching GET endpoint's JSON. Attribution covers short-link clicks only for now.
+- Add an optional `QUERY_TOKEN`: a read-only bearer for the query endpoints and MCP. It reads every product in the deployment and is refused for erasure, identify, short-link creation and the dashboard. Startup fails if it equals `ADMIN_TOKEN` or `TRUSTED_INGEST_TOKEN`.
+- Operators: to enable agent access, set `QUERY_TOKEN` in the server environment and restart. Unset, MCP accepts only the admin token. See `docs/AGENT_ACCESS.md`.
+
+The SDK, client, and server manifests all declare version `0.3.0`. SDK and client behavior is unchanged.
+
 ## 0.2.17 — 2026-11-15
 
 - Integrity Keys check creates sshd's runtime directory before reading `sshd -T`. Ubuntu 24.04's socket-activated sshd creates `/run/sshd` only on first connection, so the post-reboot run reported a false "Missing privilege separation directory" failure.

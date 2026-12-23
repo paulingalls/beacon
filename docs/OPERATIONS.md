@@ -381,6 +381,13 @@ ssh beacon
 sudo systemctl restart beacon
 ```
 
+### Rotate `QUERY_TOKEN`
+
+Generate an independent secret with `openssl rand -hex 32`, update QUERY_TOKEN in
+`/home/beacon/.env.production`, then run `sudo systemctl restart beacon`.
+Update every agent environment holding the old token after the restart. Reads with
+the old credential fail immediately. Keep ADMIN_TOKEN and TRUSTED_INGEST_TOKEN distinct.
+
 ### Rotate `TRUSTED_INGEST_TOKEN`
 
 The shared secret a trusted s2s caller (e.g. the VodShorter relay) presents to assert
@@ -407,7 +414,7 @@ ignores the body-asserted `user_id`/`context` and falls back to the anonymous pa
 | URL | https://beacon.vodshorter.com |
 | Droplet | `beacon`, `165.232.141.200`, sfo3 |
 | App dir | `/home/beacon/app` (user `beacon`) |
-| Env file | `/home/beacon/.env.production` (DATABASE_URL, DATABASE_CA_CERT, ADMIN_TOKEN, TRUSTED_INGEST_TOKEN, SHORT_DOMAIN) |
+| Env file | `/home/beacon/.env.production` (DATABASE_URL, DATABASE_CA_CERT, ADMIN_TOKEN, QUERY_TOKEN, TRUSTED_INGEST_TOKEN, SHORT_DOMAIN) |
 | Port | `8080` (behind Caddy) |
 | DB | `beacon_prod` on `simplyhuman-db` (VPC private host, `sslmode=require`) |
 | Autodeploy | merge to `main` → `.github/workflows/deploy.yml` |

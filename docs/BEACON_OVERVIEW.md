@@ -143,7 +143,7 @@ The query API is designed to be agent-friendly:
 
 - The `/analytics/schema` endpoint provides full introspection, allowing an agent to discover what data is available before constructing queries.
 - All endpoints return consistent, well-structured JSON.
-- Can be exposed as an MCP server, enabling direct access from Claude (Claude Code, chat, or custom agent setups).
+- Serves MCP over stateless Streamable HTTP at `{basePath}/mcp` for Claude Code.
 - Agents query the API to answer ad-hoc natural language questions about product performance without requiring pre-built reports.
 
 ### Admin Dashboard

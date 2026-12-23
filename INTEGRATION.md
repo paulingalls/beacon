@@ -65,7 +65,8 @@ The Beacon server (`apps/server`) is the single writer: it holds the Postgres cr
 | `DATABASE_URL` | yes | Postgres connection string; required at startup. |
 | `DATABASE_CA_CERT` | required for managed deployment; optional locally | PEM CA bundle file path, e.g. `/etc/beacon/db-ca.crt`. When set, server and migrations verify the certificate chain and hostname, overriding URL sslmode. Empty, unreadable or invalid PEM fails synchronously naming DATABASE_CA_CERT before Postgres opens. Unset preserves existing local/CI behavior. |
 | `RETENTION_DAYS` | optional | Unset or 0 = disabled. Positive finite decimal days enable pruning; invalid or unrepresentable cutoff values fail startup before resources are created. |
-| `ADMIN_TOKEN` | no | Bearer token gating the dashboard + query API. **Unset ⇒ those surfaces fail closed (403).** |
+| `ADMIN_TOKEN` | no | Bearer token gating the dashboard + query API. **Unset ⇒ admin access fails closed (403); QUERY_TOKEN can still authorize reads.** |
+| `QUERY_TOKEN` | optional | Independent read-only bearer for GET `/analytics/schema`, `/analytics/events`, `/analytics/aggregate`, `/analytics/funnel`, `/analytics/attribution`. Reads every product in this deployment. Unset or empty disables it. Must differ from ADMIN_TOKEN and TRUSTED_INGEST_TOKEN; collisions throw at startup naming variables only. |
 | `TRUSTED_INGEST_TOKEN` | no | Bearer secret authorizing a trusted server-to-server caller to assert per-event `user_id`/context in the ingest body. **Unset ⇒ trusted ingest disabled (anonymous-only).** |
 | `PRODUCT_ID` | no | Fallback `product_id` for events whose batch omits one (default `beacon`). |
 | `PRODUCT_ALLOWLIST` | no | Comma-separated allowlist of accepted `product_id`s. Unset ⇒ accept any. |
@@ -77,7 +78,7 @@ The Beacon server (`apps/server`) is the single writer: it holds the Postgres cr
 | `PORT` | no | Listen port (default `8080`). |
 | `HOST` | no | Listen address: default `127.0.0.1` on the host, `0.0.0.0` in the Docker image; set explicitly to override. Host Caddy proxies to `localhost:8080`. |
 
-The canonical, deployable wiring lives in [`apps/server/src/server.ts`](./apps/server/src/server.ts) — `/health` reports status and the commit captured at process startup; it and the query router mount before the shortener's catch-all `GET /:code`, and the admin gate is a constant-time bearer compare that fails closed when `ADMIN_TOKEN` is unset. Deployment to a DigitalOcean droplet (Caddy + systemd, CI-gated release publication on merge to `main`, pulled by a droplet timer) is covered in [`docs/DEPLOYMENT.md`](./docs/DEPLOYMENT.md).
+The canonical, deployable wiring lives in [`apps/server/src/server.ts`](./apps/server/src/server.ts) — `/health` reports status and the commit captured at process startup; it and the query router mount before the shortener's catch-all `GET /:code`, and the admin gate is a constant-time bearer compare that fails closed when `ADMIN_TOKEN` is unset; the optional independent `QUERY_TOKEN` still permits reads. Deployment to a DigitalOcean droplet (Caddy + systemd, CI-gated release publication on merge to `main`, pulled by a droplet timer) is covered in [`docs/DEPLOYMENT.md`](./docs/DEPLOYMENT.md).
 
 ## Server-side products (Bun.serve / Hono)
 
@@ -313,7 +314,7 @@ Once set by either relay, `user_id` is a first-class column read uniformly by th
 
 ## Query API
 
-All endpoints are mounted under the deployed server's base path (default `/analytics`) and are gated by `ADMIN_TOKEN`.
+All endpoints are mounted under the deployed server's base path (default `/analytics`) and accept `ADMIN_TOKEN` or the optional `QUERY_TOKEN` for reads.
 
 ### Schema discovery
 
@@ -357,11 +358,13 @@ Campaign and source performance breakdown with conversion data.
 
 ## Admin dashboard
 
-A built-in dashboard is available at `/analytics/dashboard` (configurable). It is protected by the same `ADMIN_TOKEN` bearer as the query API. It shows visitor and user counts, top pages, attribution breakdown, a basic conversion funnel, and a product selector for cross-portfolio views. It consumes the same query API endpoints and serves as both a quick-glance tool and a reference implementation.
+A built-in dashboard is available at `/analytics/dashboard` (configurable). It requires `ADMIN_TOKEN`; `QUERY_TOKEN` is refused. It shows visitor and user counts, top pages, attribution breakdown, a basic conversion funnel, and a product selector for cross-portfolio views. It consumes the same query API endpoints and serves as both a quick-glance tool and a reference implementation.
 
 ## Agent integration
 
-Beacon's query API is designed for direct use by AI agents. The `/analytics/schema` endpoint provides full introspection so an agent can discover the data model and construct appropriate queries without prior knowledge. Beacon can also be exposed as an MCP server, enabling Claude (via Claude Code, chat, or custom agent configurations) to connect directly and query analytics across the full PI Innovations portfolio.
+Beacon's query API is designed for direct use by AI agents. The `/analytics/schema` endpoint provides full introspection so an agent can discover the data model and construct appropriate queries without prior knowledge. Beacon also serves MCP over stateless Streamable HTTP at `/analytics/mcp`, enabling Claude (via Claude Code, chat, or custom agent configurations) to connect directly and query analytics across the full PI Innovations portfolio.
+
+The read-only credential, the Claude Code setup command and the tool list are in [`docs/AGENT_ACCESS.md`](./docs/AGENT_ACCESS.md).
 
 ## Configuration reference
 
