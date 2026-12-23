@@ -43,6 +43,7 @@ export interface BeaconConfig {
   trustedIngestToken?: string;
   /** Resolve the authenticated user id from the request, or null. */
   getUserId?: (c: Context) => string | null;
+  queryToken?: string;
   /**
    * Gate the query API + dashboard (REQUIREMENTS.md §5.1 / §10). The admin gate
    * treats a missing callback — or one that throws — as "not admin" (403).

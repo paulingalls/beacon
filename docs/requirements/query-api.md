@@ -2,9 +2,14 @@
 
 ### 5.1 Authentication
 
-All query API endpoints require authentication. The `isAdmin(c)` callback provided at initialization gates access. If it returns `false`, the endpoint returns `403`.
+All five read endpoints accept the host's `isAdmin(c)` predicate or the optional
+`queryToken` bearer (`QUERY_TOKEN` in the deployed host). The query token reads every
+product in its deployment and shares the existing query limiter. Unset or empty
+disables it. Other bearers receive `403`. The host rejects a nonempty QUERY_TOKEN
+equal to ADMIN_TOKEN or TRUSTED_INGEST_TOKEN at startup without printing values.
 
-No API key system in v1. Authentication is delegated to the host app's existing auth middleware, which must run before Beacon's API routes.
+The query token is refused for erasure, identify, short-link creation and dashboard.
+Those routes retain their existing admin/trusted-ingest authorization.
 
 ### 5.2 Rate Limiting
 

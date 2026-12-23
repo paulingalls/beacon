@@ -1,7 +1,7 @@
 import type { BufferStats } from '@pi-innovations/beacon-sdk';
 import { track as trackEvent } from '@pi-innovations/beacon-sdk/hono';
 import { type Context, Hono, type MiddlewareHandler } from 'hono';
-import { adminGate, erasureGate } from './api/auth';
+import { adminGate, erasureGate, queryGate } from './api/auth';
 import { createErasureHandler } from './api/erasure';
 import { createIdentifyHandler } from './api/identify';
 import { createIngestHandler } from './api/ingest';
@@ -242,7 +242,7 @@ export function createBeacon(
     createErasureHandler(sql, buffer),
   );
 
-  // The five read endpoints (REQUIREMENTS.md §5.4), each behind the admin gate
+  // The five read endpoints (REQUIREMENTS.md §5.4), each behind the read gate
   // (§5.1) and a per-user query rate limiter (§5.2). Built ONCE so the limiter
   // window and the schema property-keys cache persist across requests — a fresh
   // instance per request would reset both. The POST /events ingest route above
@@ -252,25 +252,26 @@ export function createBeacon(
     windowMs: QUERY_RATE_WINDOW_MS,
   });
   const admin = adminGate({ isAdmin: config.isAdmin });
+  const read = queryGate({ isAdmin: config.isAdmin, queryToken: config.queryToken });
   const limit = rateLimitGate({
     limiter: queryLimiter,
     getUserId: (c) => config.getUserId?.(c) ?? null,
     hashIPs: config.hashIPs,
     ipPolicy,
   });
-  apiRouter.get('/schema', admin, limit, createSchemaHandler(sql, { basePath }));
-  apiRouter.get('/events', admin, limit, createEventsHandler(sql));
-  apiRouter.get('/aggregate', admin, limit, createAggregateHandler(sql));
-  apiRouter.get('/funnel', admin, limit, createFunnelHandler(sql));
+  apiRouter.get('/schema', read, limit, createSchemaHandler(sql, { basePath }));
+  apiRouter.get('/events', read, limit, createEventsHandler(sql));
+  apiRouter.get('/aggregate', read, limit, createAggregateHandler(sql));
+  apiRouter.get('/funnel', read, limit, createFunnelHandler(sql));
   apiRouter.get(
     '/attribution',
-    admin,
+    read,
     limit,
     createAttributionHandler(sql, { channelMapping: config.channelMapping }),
   );
 
   // Admin dashboard (REQUIREMENTS.md §9): a server-rendered HTML page that consumes
-  // the query routes above via the browser. Same admin gate as the query API; no
+  // the query routes above via the browser. Admin access only; no
   // query rate limiter — the page is cheap static HTML and the data endpoints it
   // fetches are already limited. `basePath` is threaded into the page so its inline
   // script builds same-origin query URLs.
