@@ -81,7 +81,8 @@ and web report identical route names. Supply the same route patterns on both pla
 ```ts
 import { useBeaconWeb } from '@pi-innovations/beacon-client/web';
 
-// flush on visibilitychange→hidden; reliable delivery on beforeunload via navigator.sendBeacon.
+// Hidden flush: keepalive for bodies ≤ 20,000 characters; ordinary fetch above that.
+// Queued events: sendBeacon on pagehide, beforeunload fallback. Delivery is best effort.
 const cleanup = useBeaconWeb(beacon, { document, window, navigator });
 // call cleanup() to remove the listeners. No cookies / localStorage / sessionStorage.
 ```

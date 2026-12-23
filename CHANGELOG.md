@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.1 — 2026-12-23
+
+- Client hidden-page flushes use keepalive for bodies of at most 20,000 characters, preserving cross-origin visits when the page closes immediately afterward. Larger bodies use ordinary fetch.
+- Web lifecycle delivery uses `pagehide` with `beforeunload` as a fallback; accepted queued batches are removed before the next signal. Delivery remains best effort.
+
+No migrations. The server, SDK and client manifests all declare version `0.4.1`.
+
 ## 0.4.0 — 2026-12-23
 
 - Campaigns: `utm_source`, `utm_medium`, `utm_campaign`, `utm_content` and `utm_term` in a `page_view` or `screen_view` event's properties now count as that visit's campaign. No SDK change is needed. `GET /attribution` also returns distinct `visitors`.

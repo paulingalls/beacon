@@ -72,8 +72,8 @@ The host injects its React and React Native primitives; the package imports neit
 function useBeaconWeb(client: BeaconClient): void;
 ```
 
-- Listens to `visibilitychange`: flushes on `hidden`
-- Listens to `beforeunload`: flushes via `navigator.sendBeacon()` for reliable delivery
+- Listens to `visibilitychange`: flushes on `hidden`, using keepalive for bodies of at most 20,000 characters and ordinary fetch above that
+- Listens to `pagehide` with `beforeunload` as a fallback: sends queued events via `navigator.sendBeacon()`; delivery is best effort
 - No cookies, no localStorage, no sessionStorage
 
 ---
