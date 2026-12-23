@@ -38,7 +38,7 @@ const tools = {
   },
   attribution: {
     description:
-      'Attribute conversions across products. Current campaign coverage includes short-link clicks only.',
+      'Measure campaign clicks, distinct visitors and conversions across products, including view-event UTM properties and short-link clicks.',
     inputSchema: {
       ...common,
       group_by: z.string().optional().describe('Attribution grouping dimension'),

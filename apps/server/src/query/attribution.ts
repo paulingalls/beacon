@@ -8,12 +8,6 @@ import {
   QueryParamError,
 } from '../api/params';
 
-// Campaign/source performance endpoint (REQUIREMENTS.md §5.4 GET /analytics/attribution).
-// Groups attributed events by a UTM dimension (or a derived `channel`), counting
-// clicks (events carrying the grouping key) and conversions (distinct users who
-// also fired the conversion_event in range). Events without the grouping key are
-// excluded entirely. Consumed by the story-007 router.
-
 const DEFAULT_GROUP_BY = 'utm_source';
 const DEFAULT_CONVERSION_EVENT = 'signup';
 
@@ -42,10 +36,11 @@ export interface AttributionHandlerOptions {
   channelMapping?: Record<string, string[]>;
 }
 
-/** A grouping row as selected; the two counts arrive as BIGINT strings. */
+/** Postgres returns BIGINT counts as strings. */
 interface GroupRow {
   key: string;
   clicks: string;
+  visitors: string;
   conversions: string;
 }
 
@@ -136,6 +131,7 @@ export function createAttributionHandler(sql: Sql, opts: AttributionHandlerOptio
       let groups = sql`
         SELECT ${groupKeyExpr} AS key,
                COUNT(*) AS clicks,
+               COUNT(DISTINCT COALESCE(user_id, visitor_token)) AS visitors,
                COUNT(DISTINCT user_id) FILTER (
                  WHERE user_id IN (SELECT user_id FROM converters)
                ) AS conversions
@@ -159,6 +155,7 @@ export function createAttributionHandler(sql: Sql, opts: AttributionHandlerOptio
           return {
             key: r.key,
             clicks,
+            visitors: Number(r.visitors),
             conversions,
             conversion_rate: clicks === 0 ? 0 : conversions / clicks,
           };

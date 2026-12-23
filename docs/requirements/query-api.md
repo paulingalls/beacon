@@ -192,15 +192,17 @@ Funnel logic: for each user (or visitor_token if unauthenticated), check if they
     "group_by": "utm_source",
     "conversion_event": "signup",
     "groups": [
-        { "key": "google", "clicks": 5000, "conversions": 600, "conversion_rate": 0.12 },
-        { "key": "twitter", "clicks": 3000, "conversions": 180, "conversion_rate": 0.06 },
-        { "key": "direct", "clicks": 8000, "conversions": 400, "conversion_rate": 0.05 }
+        { "key": "google", "clicks": 5000, "visitors": 4000, "conversions": 600, "conversion_rate": 0.12 },
+        { "key": "twitter", "clicks": 3000, "visitors": 2500, "conversions": 180, "conversion_rate": 0.06 },
+        { "key": "direct", "clicks": 8000, "visitors": 7000, "conversions": 400, "conversion_rate": 0.05 }
     ],
     "filters": { "product_id": "clipcast", "after": "2026-03-01T00:00:00Z" }
 }
 ```
 
 `channel` grouping is a derived dimension that buckets sources into categories: `paid`, `organic`, `social`, `referral`, `direct`, `email`. Mapping is configurable via `channelMapping` config.
+
+Attribution groups count every event carrying the grouping key as a click. `visitors` counts distinct `COALESCE(user_id, visitor_token)`; events with neither identity add clicks only. Conversions count distinct identified users in the group who fired the conversion event in the product/time scope, even when that event has no attribution. `conversion_rate` remains conversions divided by clicks.
 
 ### 5.5 Error Format
 
@@ -221,4 +223,3 @@ Error codes: `INVALID_PARAMETER`, `MISSING_PARAMETER`, `RATE_LIMITED`, `UNAUTHOR
 HTTP status codes: `400` for invalid/missing params, `403` for unauthorized, `429` for rate limited, `500` for internal errors.
 
 ---
-

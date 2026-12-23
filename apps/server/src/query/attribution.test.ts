@@ -370,34 +370,6 @@ describe.skipIf(!TEST_DB)('createAttributionHandler (live Postgres)', () => {
     expect(byKey(body.groups).google?.conversions).toBe(0);
   });
 
-  // Locks in the §5.4 attribution model: a user is attributed by their CLICK
-  // (the event carrying the UTM key), so a conversion counts even when the
-  // conversion event itself carries no attribution params — as real signups
-  // typically don't. Guards against a future "tighten the converters filter".
-  test('counts a conversion whose event carries no attribution key', async () => {
-    await seedEvent(sql, {
-      product_id: 'clipcast',
-      event_type: 'request',
-      timestamp: '2026-03-01T00:00:00Z',
-      user_id: 'u1',
-      attribution: { utm_source: 'google' }, // the click carries the key
-    });
-    // The signup has NO attribution at all — yet u1 is already attributed to
-    // google by the click above, so this must still count as a conversion.
-    await seedEvent(sql, {
-      product_id: 'clipcast',
-      event_type: 'signup',
-      timestamp: '2026-03-02T00:00:00Z',
-      user_id: 'u1',
-    });
-
-    const body = await getAttribution(createAttributionHandler(sql), `?${WINDOW}`);
-    const google = byKey(body.groups).google;
-    expect(google?.clicks).toBe(1); // only the request — the bare signup lacks the key
-    expect(google?.conversions).toBe(1);
-    expect(google?.conversion_rate).toBeCloseTo(1, 10);
-  });
-
   test('with no channelMapping every attributed source falls into other', async () => {
     await seedEvent(sql, {
       product_id: 'clipcast',

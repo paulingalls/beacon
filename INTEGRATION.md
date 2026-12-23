@@ -484,3 +484,7 @@ A persistence failure returns 500 and rolls back database changes, including the
 purged memory stays discarded, and the DELETE is safe to retry. Stop emitting events for the user:
 events emitted after the call are the caller's responsibility. Call the instance buffering those
 events; this endpoint does not coordinate other Beacon instances or prevent future associations.
+
+For HTTP `POST /events`, `page_view` and `screen_view` properties may carry `utm_source`, `utm_medium`, `utm_campaign`, `utm_content` and `utm_term`. The server copies nonblank strings of at most 200 characters into attribution, preserving their original values and all properties. Invalid values are omitted without rejecting the event. Other event types do not lift campaign properties. This applies to public and trusted callers.
+
+Attribution responses include `clicks`, distinct `visitors` (user_id when present, otherwise visitor_token), and identified conversions. Events with neither identity count as clicks only. Conversion events need not carry campaign properties; the rate is conversions divided by clicks.
