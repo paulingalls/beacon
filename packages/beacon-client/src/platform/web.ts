@@ -1,14 +1,6 @@
-// Optional web lifecycle wrapper (REQUIREMENTS.md §8.4 / PHASE_8 §8.5). Flushes on
-// visibilitychange→hidden (page still alive → a full fetch with X-App-Context/auth headers
-// goes out, draining the bulk of the queue), and on beforeunload delivers the most-recent
-// batch (≤ maxBatchSize) via navigator.sendBeacon for reliable last-mile delivery — a plain
-// fetch without keepalive is cancelled on page-discard. A single beacon can't drain a queue
-// larger than maxBatchSize, so the visibilitychange flush is the primary path; the beacon is
-// the unload backstop for whatever the hidden-flush didn't already send. DOM
-// globals (document/window/navigator) are uninstalled under bun test, so — mirroring the RN
-// wrapper's injection — they're passed as a `web` bindings object typed by the local interface
-// below; the wrapper touches ONLY that object, never globals and never any storage API.
-// Export path: @pi-innovations/beacon-client/web (wired in story-005).
+// Hidden flushes use bounded keepalive fetches with auth/context headers. Pagehide and
+// beforeunload send queued events via sendBeacon; each beacon is limited to maxBatchSize.
+// DOM bindings are injected so this wrapper needs neither globals nor browser storage.
 
 import type { BeaconClient } from '../core/client';
 
@@ -27,7 +19,7 @@ export interface WebBindings {
 }
 
 /**
- * Wire a BeaconClient to web page-lifecycle events. Returns a cleanup function that removes both
+ * Wire a BeaconClient to web page-lifecycle events. Returns a cleanup function that removes all
  * listeners. No cookies / localStorage / sessionStorage — sendBeacon covers unload delivery, so
  * the wrapper stays fully storage-free.
  */
@@ -35,18 +27,20 @@ export function useBeaconWeb(client: BeaconClient, web: WebBindings): () => void
   const onVisibilityChange = () => {
     if (web.document.visibilityState === 'hidden') void client.flush();
   };
-  const onBeforeUnload = () => {
+  const onPageExit = () => {
     client.flushViaBeacon((url, body) =>
       web.navigator.sendBeacon(url, new Blob([body], { type: 'application/json' })),
     );
   };
 
   web.document.addEventListener('visibilitychange', onVisibilityChange);
-  web.window.addEventListener('beforeunload', onBeforeUnload);
+  web.window.addEventListener('pagehide', onPageExit);
+  web.window.addEventListener('beforeunload', onPageExit);
 
   return () => {
     web.document.removeEventListener('visibilitychange', onVisibilityChange);
-    web.window.removeEventListener('beforeunload', onBeforeUnload);
+    web.window.removeEventListener('pagehide', onPageExit);
+    web.window.removeEventListener('beforeunload', onPageExit);
   };
 }
 

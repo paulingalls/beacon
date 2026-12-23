@@ -159,4 +159,61 @@ describe.skipIf(!TEST_DB)('browser ingest through native transports', () => {
       }
     });
   }, 20000);
+  test('hidden then immediately closed preserves the cross-origin screen view', async () => {
+    const reached = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    await withBrowserIngest(
+      async ({ origin, endpoint, beacon }) => {
+        const browser = await chromium.launch();
+        try {
+          const context = await browser.newContext();
+          const page = await context.newPage();
+          await page.goto(origin);
+          await page.waitForFunction('window.ready === true');
+          await page.evaluate(() => {
+            const client = (window as unknown as { client: { screenView(name: string): void } })
+              .client;
+            client.screenView('hidden-close');
+            Object.defineProperty(document, 'visibilityState', { value: 'hidden' });
+            document.dispatchEvent(new Event('visibilitychange'));
+          });
+          await reached.promise;
+          const closed = page.waitForEvent('close');
+          await page.close({ runBeforeUnload: true });
+          await closed;
+          release.resolve();
+          let delivered: unknown[] = [];
+          const deadline = Date.now() + 5000;
+          while (Date.now() < deadline && delivered.length === 0) {
+            await beacon.flush();
+            const response = await fetch(
+              `${endpoint}?product_id=browser-ingest-cors&after=2020-01-01T00:00:00Z&before=2030-01-01T00:00:00Z`,
+              {
+                headers: { authorization: 'Bearer browser-admin' },
+              },
+            );
+            expect(response.status).toBe(200);
+            const { events } = (await response.json()) as {
+              events: { event_type: string; properties: { screen?: string } }[];
+            };
+            delivered = events.filter(
+              (event) =>
+                event.event_type === 'screen_view' && event.properties.screen === 'hidden-close',
+            );
+            if (!delivered.length) await Bun.sleep(200);
+          }
+          expect(delivered).toHaveLength(1);
+        } finally {
+          release.resolve();
+          await browser.close();
+        }
+      },
+      async (req) => {
+        if (req.method === 'OPTIONS' && new URL(req.url).pathname === '/analytics/events') {
+          reached.resolve();
+          await release.promise;
+        }
+      },
+    );
+  }, 20000);
 });
