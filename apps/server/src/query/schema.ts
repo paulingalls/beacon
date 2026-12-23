@@ -6,7 +6,7 @@ import { AGGREGATE_GROUP_BY, DIMENSIONS } from './aggregate';
 // Schema introspection endpoint (REQUIREMENTS.md §5.4 GET /analytics/schema).
 // Returns the full data model so an agent with no prior knowledge can discover
 // every product, event type, dimension, property key, time range, and the other
-// four query endpoints. Unlike the other endpoints it takes no common params
+// query endpoints. Unlike the other endpoints it takes no common params
 // (§5.3). The property_keys scan is a full-table jsonb_object_keys pass, so it is
 // cached in memory and refreshed on a TTL to keep it off the request hot path.
 
@@ -128,6 +128,11 @@ function buildEndpoints(
       method: 'GET',
       path: `${basePath}/events`,
       description: 'Filtered event stream with pagination',
+    },
+    journeys: {
+      method: 'GET',
+      path: `${basePath}/journeys`,
+      description: 'Page paths, entries, exits and visitor journeys',
     },
     aggregate: {
       method: 'GET',

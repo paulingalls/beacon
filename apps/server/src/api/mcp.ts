@@ -12,6 +12,17 @@ const common = {
   user_id: z.string().optional().describe('User filter'),
 };
 const tools = {
+  journeys: {
+    description: 'Summarize page journeys; identity filters include timestamped detail.',
+    inputSchema: {
+      ...common,
+      visitor_token: z.string().optional().describe('Visitor filter'),
+      utm_campaign: z
+        .string()
+        .optional()
+        .describe('Keep whole journeys with a matching page campaign'),
+    },
+  },
   schema: {
     description: 'Discover Beacon event types, properties and query endpoints.',
     inputSchema: {},

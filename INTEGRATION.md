@@ -66,7 +66,7 @@ The Beacon server (`apps/server`) is the single writer: it holds the Postgres cr
 | `DATABASE_CA_CERT` | required for managed deployment; optional locally | PEM CA bundle file path, e.g. `/etc/beacon/db-ca.crt`. When set, server and migrations verify the certificate chain and hostname, overriding URL sslmode. Empty, unreadable or invalid PEM fails synchronously naming DATABASE_CA_CERT before Postgres opens. Unset preserves existing local/CI behavior. |
 | `RETENTION_DAYS` | optional | Unset or 0 = disabled. Positive finite decimal days enable pruning; invalid or unrepresentable cutoff values fail startup before resources are created. |
 | `ADMIN_TOKEN` | no | Bearer token gating the dashboard + query API. **Unset ⇒ admin access fails closed (403); QUERY_TOKEN can still authorize reads.** |
-| `QUERY_TOKEN` | optional | Independent read-only bearer for GET `/analytics/schema`, `/analytics/events`, `/analytics/aggregate`, `/analytics/funnel`, `/analytics/attribution`. Reads every product in this deployment. Unset or empty disables it. Must differ from ADMIN_TOKEN and TRUSTED_INGEST_TOKEN; collisions throw at startup naming variables only. |
+| `QUERY_TOKEN` | optional | Independent read-only bearer for GET `/analytics/schema`, `/analytics/events`, `/analytics/aggregate`, `/analytics/funnel`, `/analytics/attribution`, `/analytics/journeys`. Reads every product in this deployment. Unset or empty disables it. Must differ from ADMIN_TOKEN and TRUSTED_INGEST_TOKEN; collisions throw at startup naming variables only. |
 | `TRUSTED_INGEST_TOKEN` | no | Bearer secret authorizing a trusted server-to-server caller to assert per-event `user_id`/context in the ingest body. **Unset ⇒ trusted ingest disabled (anonymous-only).** |
 | `PRODUCT_ID` | no | Fallback `product_id` for events whose batch omits one (default `beacon`). |
 | `PRODUCT_ALLOWLIST` | no | Comma-separated allowlist of accepted `product_id`s. Unset ⇒ accept any. |
@@ -488,3 +488,32 @@ events; this endpoint does not coordinate other Beacon instances or prevent futu
 For HTTP `POST /events`, `page_view` and `screen_view` properties may carry `utm_source`, `utm_medium`, `utm_campaign`, `utm_content` and `utm_term`. The server copies nonblank strings of at most 200 characters into attribution, preserving their original values and all properties. Invalid values are omitted without rejecting the event. Other event types do not lift campaign properties. This applies to public and trusted callers.
 
 Attribution responses include `clicks`, distinct `visitors` (user_id when present, otherwise visitor_token), and identified conversions. Events with neither identity count as clicks only. Conversion events need not carry campaign properties; the rate is conversions divided by clicks.
+
+
+#### `GET /analytics/journeys`
+
+Requires the read credential. Common product, time and platform filters apply before
+sessionization, cutting journeys at window edges. Uses the same page definition as
+`aggregate?group_by=page`: nonempty `page_view.properties.path` or
+`screen_view.properties.screen`. Other events do not extend a journey. Consecutive
+pages (including reloads) belong together within one product and
+`COALESCE(user_id, visitor_token)` until a gap strictly greater than 30 minutes.
+`POST /identify` backfills earlier events: the trail across login becomes one
+journey after identify, and stays separate if identify has not run.
+
+Optional `utm_campaign` keeps complete journeys with any matching page attribution;
+optional `user_id` and `visitor_token` select journeys with matching pages (both
+must match when supplied). Blank filters are absent.
+
+Returns `paths: [{pages: string[], journeys: number}]`, `entries` and `exits`
+(each `[{page, journeys}]`), `total_journeys`, `excluded_page_events`, and `filters`.
+The three rankings return the top 100, descending by count with lexical ties;
+`total_journeys` counts all selected journeys. Unidentified valid pages are excluded
+and counted in the common scope, narrowed by campaign; under identity filters the
+exclusion count is zero. Filters echo the resolved start, product and supplied
+identity/campaign filters.
+
+Only an identity filter adds `journeys: [{product_id, pages: [{page, timestamp}]}]`,
+ordered by product, start timestamp and first event ID. Pages order by timestamp
+then event ID. No identity, IP hash, user agent or context appears in journey detail.
+The MCP `journeys` tool accepts the same filters and returns the same JSON.

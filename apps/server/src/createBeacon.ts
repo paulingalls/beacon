@@ -14,6 +14,7 @@ import { createAggregateHandler } from './query/aggregate';
 import { createAttributionHandler } from './query/attribution';
 import { createEventsHandler } from './query/events';
 import { createFunnelHandler } from './query/funnel';
+import { createJourneysHandler } from './query/journeys';
 import { createSchemaHandler } from './query/schema';
 import { ShortLinkCache } from './shortener/cache';
 import { createCreateHandler } from './shortener/create';
@@ -243,7 +244,7 @@ export function createBeacon(
     createErasureHandler(sql, buffer),
   );
 
-  // The five read endpoints (REQUIREMENTS.md §5.4), each behind the read gate
+  // The read endpoints (REQUIREMENTS.md §5.4), each behind the read gate
   // (§5.1) and a per-user query rate limiter (§5.2). Built ONCE so the limiter
   // window and the schema property-keys cache persist across requests — a fresh
   // instance per request would reset both. The POST /events ingest route above
@@ -262,14 +263,17 @@ export function createBeacon(
   });
   const queries = new Hono();
   const schema = createSchemaHandler(sql, { basePath });
+  const journeys = createJourneysHandler(sql);
   const aggregate = createAggregateHandler(sql);
   const funnel = createFunnelHandler(sql);
   const attribution = createAttributionHandler(sql, { channelMapping: config.channelMapping });
+  queries.get('/journeys', journeys);
   queries.get('/schema', schema);
   queries.get('/aggregate', aggregate);
   queries.get('/funnel', funnel);
   queries.get('/attribution', attribution);
   apiRouter.all('/mcp', read, limit, createMcpHandler(queries));
+  apiRouter.get('/journeys', read, limit, journeys);
   apiRouter.get('/schema', read, limit, schema);
   apiRouter.get('/events', read, limit, createEventsHandler(sql));
   apiRouter.get('/aggregate', read, limit, aggregate);

@@ -12,6 +12,7 @@ describe.skipIf(!TEST_DB)('journeys over captured HTTP', () => {
     await runMigrations(sql);
     const beacon = createBeacon({
       productId: 'journeys',
+      trustedIngestToken: 'journeys-trusted',
       postgres: { connectionString: TEST_DB as string },
       isAdmin: () => true,
       flushInterval: 60000,
@@ -67,6 +68,7 @@ describe.skipIf(!TEST_DB)('journeys over captured HTTP', () => {
         expect(response.status).toBe(202);
       }
       await beacon.flush();
+      await sql`UPDATE beacon_events SET visitor_token = NULL WHERE product_id = 'journeys' AND visitor_token NOT IN ('a','b','c')`;
       const body = await read();
       expect(body.total_journeys).toBe(6);
       expect(body.excluded_page_events).toBe(3);
@@ -104,6 +106,22 @@ describe.skipIf(!TEST_DB)('journeys over captured HTTP', () => {
           pages: [{ page: '/later', timestamp: '2031-01-01T01:01:00.000Z' }],
         },
       ]);
+      const identified = await fetch(`${url}/identify`, {
+        method: 'POST',
+        headers: { authorization: 'Bearer journeys-trusted', 'content-type': 'application/json' },
+        body: JSON.stringify({ visitor_token: 'a', user_id: 'account' }),
+      });
+      expect(identified.status).toBe(204);
+      const account = await read('&user_id=account');
+      expect(account.journeys).toEqual(detail.journeys);
+      expect((await read('&user_id=account&visitor_token=b')).journeys).toEqual([]);
+      await sql`INSERT INTO beacon_events (product_id,event_type,timestamp,user_id,visitor_token,properties)
+        VALUES ('journeys','page_view','2031-01-01T00:15:00Z','account','another-token','{"path":"/middle"}'),
+               ('journeys-other','page_view','2031-01-01T00:15:00Z','account','a','{"path":"/other-product"}')`;
+      expect(
+        (await read('&user_id=account')).journeys[0].pages.map((p: { page: string }) => p.page),
+      ).toEqual(['/', '/middle', '/login']);
+      await sql`DELETE FROM beacon_events WHERE user_id = 'account' AND visitor_token = 'another-token'`;
       await sql`INSERT INTO beacon_events (product_id,event_type,timestamp,properties,visitor_token)
         SELECT 'journeys','page_view','2031-01-01T12:00:00Z',jsonb_build_object('path', '/bound-' || lpad(i::text,3,'0')), 'bound-' || i FROM generate_series(1,101) i`;
       const bounded = await read();
@@ -115,7 +133,7 @@ describe.skipIf(!TEST_DB)('journeys over captured HTTP', () => {
     } finally {
       host.stop(true);
       await beacon.shutdown();
-      await sql`DELETE FROM beacon_events WHERE product_id = 'journeys'`;
+      await sql`DELETE FROM beacon_events WHERE product_id IN ('journeys', 'journeys-other')`;
       await closeDb(sql);
     }
   });

@@ -2,7 +2,7 @@
 
 ### 5.1 Authentication
 
-All five read endpoints accept the host's `isAdmin(c)` predicate or the optional
+All six read endpoints accept the host's `isAdmin(c)` predicate or the optional
 `queryToken` bearer (`QUERY_TOKEN` in the deployed host). The query token reads every
 product in its deployment and shares the existing query limiter. Unset or empty
 disables it. Other bearers receive `403`. The host rejects a nonempty QUERY_TOKEN
@@ -70,6 +70,7 @@ No query parameters. Returns the full data model for agent introspection.
         "events": { "method": "GET", "path": "/analytics/events", "description": "Filtered event stream with pagination" },
         "aggregate": { "method": "GET", "path": "/analytics/aggregate", "description": "Counts and uniques grouped by dimension" },
         "funnel": { "method": "GET", "path": "/analytics/funnel", "description": "Conversion rates through event sequences" },
+        "journeys": { "method": "GET", "path": "/analytics/journeys", "description": "Page paths, entries, exits and visitor journeys" },
         "attribution": { "method": "GET", "path": "/analytics/attribution", "description": "Campaign and source performance" }
     }
 }
@@ -231,3 +232,32 @@ Error codes: `INVALID_PARAMETER`, `MISSING_PARAMETER`, `RATE_LIMITED`, `UNAUTHOR
 HTTP status codes: `400` for invalid/missing params, `403` for unauthorized, `429` for rate limited, `500` for internal errors.
 
 ---
+
+
+#### `GET /analytics/journeys`
+
+Requires the read credential. Common product, time and platform filters apply before
+sessionization, cutting journeys at window edges. Uses the same page definition as
+`aggregate?group_by=page`: nonempty `page_view.properties.path` or
+`screen_view.properties.screen`. Other events do not extend a journey. Consecutive
+pages (including reloads) belong together within one product and
+`COALESCE(user_id, visitor_token)` until a gap strictly greater than 30 minutes.
+`POST /identify` backfills earlier events: the trail across login becomes one
+journey after identify, and stays separate if identify has not run.
+
+Optional `utm_campaign` keeps complete journeys with any matching page attribution;
+optional `user_id` and `visitor_token` select journeys with matching pages (both
+must match when supplied). Blank filters are absent.
+
+Returns `paths: [{pages: string[], journeys: number}]`, `entries` and `exits`
+(each `[{page, journeys}]`), `total_journeys`, `excluded_page_events`, and `filters`.
+The three rankings return the top 100, descending by count with lexical ties;
+`total_journeys` counts all selected journeys. Unidentified valid pages are excluded
+and counted in the common scope, narrowed by campaign; under identity filters the
+exclusion count is zero. Filters echo the resolved start, product and supplied
+identity/campaign filters.
+
+Only an identity filter adds `journeys: [{product_id, pages: [{page, timestamp}]}]`,
+ordered by product, start timestamp and first event ID. Pages order by timestamp
+then event ID. No identity, IP hash, user agent or context appears in journey detail.
+The MCP `journeys` tool accepts the same filters and returns the same JSON.
