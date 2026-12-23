@@ -24,6 +24,7 @@ import { applyRateLimit, RateLimiter } from './rateLimit';
 const MAX_EVENTS_PER_REQUEST = 100;
 const MAX_PRODUCT_ID_LENGTH = 100;
 const MAX_VISITOR_TOKEN_LENGTH = 100;
+const MAX_UTM_VALUE_LENGTH = 200;
 const MAX_USER_ID_LENGTH = 100;
 const MAX_PROPERTIES_BYTES = 10 * 1024;
 const MAX_CONTEXT_BYTES = 10 * 1024;
@@ -313,7 +314,11 @@ function toEvent(
   if (eventType === 'page_view' || eventType === 'screen_view') {
     for (const key of UTM_KEYS) {
       const value = properties[key];
-      if (typeof value === 'string' && value.trim() !== '' && value.length <= 200) {
+      if (
+        typeof value === 'string' &&
+        value.trim() !== '' &&
+        value.length <= MAX_UTM_VALUE_LENGTH
+      ) {
         attribution[key] = value;
       }
     }
