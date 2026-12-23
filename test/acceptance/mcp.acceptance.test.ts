@@ -11,7 +11,7 @@ test('MCP discovery, endpoint errors, authorization and shared quota over HTTP',
     postgres: { connectionString: 'postgres://u:p@127.0.0.1:1/db' },
     queryToken: 'query-test',
     trustedIngestToken: 'ingest-test',
-    queryRateLimit: 16,
+    queryRateLimit: 17,
     flushInterval: 60000,
   });
   const app = new Hono();
@@ -48,6 +48,10 @@ test('MCP discovery, endpoint errors, authorization and shared quota over HTTP',
         requestInit: { headers: { Authorization: 'Bearer query-test' } },
       }),
     );
+    const get = await fetch(`${url}/mcp`, {
+      headers: { Authorization: 'Bearer query-test', Accept: 'text/event-stream' },
+    });
+    expect(get.status).toBe(405);
     const { tools } = await client.listTools();
     expect(tools.map((t) => t.name).sort()).toEqual([
       'aggregate',
@@ -81,8 +85,25 @@ test('MCP discovery, endpoint errors, authorization and shared quota over HTTP',
     do {
       response = await fetch(`${url}/schema`, { headers: { Authorization: 'Bearer query-test' } });
     } while (response.status !== 429);
-    expect(response.headers.get('Retry-After')).toBeTruthy();
-    await expect(client.callTool({ name: 'schema' })).rejects.toThrow();
+    const refused = await response.json();
+    await expect(client.callTool({ name: 'schema' })).rejects.toThrow(refused.error.message);
+    const direct = await fetch(`${url}/mcp`, {
+      method: 'POST',
+      headers: {
+        Authorization: 'Bearer query-test',
+        'Content-Type': 'application/json',
+        Accept: 'application/json, text/event-stream',
+      },
+      body: JSON.stringify({
+        jsonrpc: '2.0',
+        id: 2,
+        method: 'tools/call',
+        params: { name: 'schema' },
+      }),
+    });
+    expect(direct.status).toBe(429);
+    expect(direct.headers.get('Retry-After')).toBe(response.headers.get('Retry-After'));
+    expect(await direct.json()).toEqual(refused);
   } finally {
     await client.close();
     server.stop(true);

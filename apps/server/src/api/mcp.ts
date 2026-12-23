@@ -45,6 +45,16 @@ const tools = {
 
 export function createMcpHandler(queries: Hono): Handler {
   return async (c) => {
+    // A stateless server has no standalone SSE stream to offer. The SDK would open
+    // one and close it at once. Clients then reconnect to it about once a second, and
+    // each reconnect spends the shared query quota. A 405 tells them not to reconnect.
+    if (c.req.method !== 'POST') {
+      return c.json(
+        { jsonrpc: '2.0', error: { code: -32000, message: 'Method not allowed.' }, id: null },
+        405,
+        { Allow: 'POST' },
+      );
+    }
     const server = new McpServer({ name: 'beacon', version: '1.0.0' });
     for (const [name, config] of Object.entries(tools)) {
       server.registerTool(name, config, async (args) => {
