@@ -21,7 +21,8 @@ function makeWeb(initialVisibility = 'visible') {
       addEventListener: (type, listener) => {
         docListeners.set(type, listener);
       },
-      removeEventListener: (type) => {
+      removeEventListener: (type, listener) => {
+        if (docListeners.get(type) !== listener) return;
         removed.push(`doc:${type}`);
         docListeners.delete(type);
       },
@@ -30,7 +31,8 @@ function makeWeb(initialVisibility = 'visible') {
       addEventListener: (type, listener) => {
         winListeners.set(type, listener);
       },
-      removeEventListener: (type) => {
+      removeEventListener: (type, listener) => {
+        if (winListeners.get(type) !== listener) return;
         removed.push(`win:${type}`);
         winListeners.delete(type);
       },
@@ -89,6 +91,15 @@ describe('useBeaconWeb', () => {
     });
   });
 
+  test('beforeunload alone sends queued events via sendBeacon', () => {
+    const { client } = build({ appContext: WEB_CONTEXT });
+    const web = makeWeb();
+    useBeaconWeb(client, web.web);
+    client.screenView('HomeScreen');
+    web.fireWin('beforeunload');
+    expect(web.beacons).toHaveLength(1);
+  });
+
   test('cleanup removes lifecycle listeners', () => {
     const { client } = build({ appContext: WEB_CONTEXT });
     const web = makeWeb();
@@ -144,7 +155,8 @@ function makeNav(initialPath = '/') {
       addEventListener: (type, listener) => {
         winListeners.set(type, listener);
       },
-      removeEventListener: (type) => {
+      removeEventListener: (type, listener) => {
+        if (winListeners.get(type) !== listener) return;
         removed.push(`win:${type}`);
         winListeners.delete(type);
       },
