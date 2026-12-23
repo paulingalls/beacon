@@ -262,13 +262,14 @@ export function createBeacon(
     hashIPs: config.hashIPs,
     ipPolicy,
   });
+  const shortDomain = config.shortDomain ?? '';
   const queries = new Hono();
   const schema = createSchemaHandler(sql, { basePath });
   const journeys = createJourneysHandler(sql);
   const aggregate = createAggregateHandler(sql);
   const funnel = createFunnelHandler(sql);
   const attribution = createAttributionHandler(sql, { channelMapping: config.channelMapping });
-  queries.get('/short_links', createShortListHandler(sql, config.shortDomain ?? ''));
+  queries.get('/short_links', createShortListHandler(sql, shortDomain));
   queries.get('/journeys', journeys);
   queries.get('/schema', schema);
   queries.get('/aggregate', aggregate);
@@ -289,7 +290,6 @@ export function createBeacon(
   // script builds same-origin query URLs.
   apiRouter.get('/dashboard', admin, createDashboardHandler({ basePath }));
 
-  const shortDomain = config.shortDomain ?? '';
   const shortLinkCache = new ShortLinkCache({
     fetch: (code) => getShortLink(sql, code),
     size: config.shortLinkCacheSize,
