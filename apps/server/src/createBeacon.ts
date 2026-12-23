@@ -5,6 +5,7 @@ import { adminGate, erasureGate, queryGate } from './api/auth';
 import { createErasureHandler } from './api/erasure';
 import { createIdentifyHandler } from './api/identify';
 import { createIngestHandler } from './api/ingest';
+import { createMcpHandler } from './api/mcp';
 import { RateLimiter, rateLimitGate } from './api/rateLimit';
 import { createDashboardHandler } from './dashboard/index';
 import { EventBuffer } from './events/buffer';
@@ -268,6 +269,7 @@ export function createBeacon(
   queries.get('/aggregate', aggregate);
   queries.get('/funnel', funnel);
   queries.get('/attribution', attribution);
+  apiRouter.all('/mcp', read, limit, createMcpHandler(queries));
   apiRouter.get('/schema', read, limit, schema);
   apiRouter.get('/events', read, limit, createEventsHandler(sql));
   apiRouter.get('/aggregate', read, limit, aggregate);

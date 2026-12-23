@@ -8,8 +8,10 @@
     "start": "bun run src/server.ts"
   },
   "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.3",
     "@pi-innovations/beacon-sdk": "workspace:*",
     "hono": "^4.13.13",
-    "postgres": "^3.4.5"
+    "postgres": "^3.4.5",
+    "zod": "^4.6.7"
   }
 }

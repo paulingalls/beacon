@@ -1,0 +1,73 @@
+import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js';
+import type { Handler, Hono } from 'hono';
+import { z } from 'zod';
+
+const common = {
+  product_id: z.string().optional().describe('Product to query'),
+  after: z.string().optional().describe('Start timestamp (ISO 8601)'),
+  before: z.string().optional().describe('End timestamp (ISO 8601)'),
+  platform: z.string().optional().describe('Platform filter'),
+  user_id: z.string().optional().describe('User filter'),
+};
+const tools = {
+  schema: {
+    description: 'Discover Beacon event types, properties and query endpoints.',
+    inputSchema: {},
+  },
+  aggregate: {
+    description: 'Aggregate events across products in this deployment.',
+    inputSchema: {
+      ...common,
+      event_type: z.string().optional().describe('Event type filter'),
+      metric: z.string().optional().describe('Aggregation metric'),
+      group_by: z.string().optional().describe('Grouping dimension'),
+    },
+  },
+  funnel: {
+    description: 'Measure ordered event conversion across products in this deployment.',
+    inputSchema: {
+      ...common,
+      steps: z.string().optional().describe('Comma-separated ordered event types'),
+      window: z.number().int().optional().describe('Conversion window in seconds'),
+    },
+  },
+  attribution: {
+    description:
+      'Attribute conversions across products. Current campaign coverage includes short-link clicks only.',
+    inputSchema: {
+      ...common,
+      group_by: z.string().optional().describe('Attribution grouping dimension'),
+      conversion_event: z.string().optional().describe('Conversion event type'),
+    },
+  },
+};
+
+export function createMcpHandler(queries: Hono): Handler {
+  return async (c) => {
+    const server = new McpServer({ name: 'beacon', version: '1.0.0' });
+    for (const [name, config] of Object.entries(tools)) {
+      server.registerTool(name, config, async (args) => {
+        const params = new URLSearchParams();
+        for (const [key, value] of Object.entries(args)) {
+          if (value !== undefined) params.set(key, String(value));
+        }
+        const response = await queries.request(`/${name}?${params}`);
+        return {
+          content: [{ type: 'text' as const, text: await response.text() }],
+          ...(response.ok ? {} : { isError: true }),
+        };
+      });
+    }
+    const transport = new WebStandardStreamableHTTPServerTransport({
+      sessionIdGenerator: undefined,
+      enableJsonResponse: true,
+    });
+    try {
+      await server.connect(transport);
+      return await transport.handleRequest(c.req.raw);
+    } finally {
+      await server.close();
+    }
+  };
+}

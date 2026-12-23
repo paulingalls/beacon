@@ -502,7 +502,7 @@ curl --fail -H "Authorization: Bearer $QUERY_TOKEN" http://localhost:8080/analyt
 ```
 
 The five GET routes listed above accept the query token and share the existing
-query limiter. No MCP endpoint is provided yet.
+query limiter. MCP is served at `/analytics/mcp` with the same read gate and query limiter.
 
 ## Related
 

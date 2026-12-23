@@ -1,0 +1,172 @@
+import { expect, test } from 'bun:test';
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
+import { Hono } from 'hono';
+import { createBeacon } from '../../apps/server/src/createBeacon';
+
+test('MCP discovery, endpoint errors, authorization and shared quota over HTTP', async () => {
+  const beacon = createBeacon({
+    productId: 'mcp-capture',
+    basePath: '/custom',
+    postgres: { connectionString: 'postgres://u:p@127.0.0.1:1/db' },
+    queryToken: 'query-test',
+    trustedIngestToken: 'ingest-test',
+    queryRateLimit: 16,
+    flushInterval: 60000,
+  });
+  const app = new Hono();
+  app.use('*', beacon.middleware());
+  app.route(beacon.basePath, beacon.router());
+  const server = Bun.serve({ port: 0, fetch: app.fetch });
+  const url = `http://localhost:${server.port}/custom`;
+  const client = new Client({ name: 'acceptance', version: '1' });
+  try {
+    for (const token of ['', 'wrong', 'ingest-test']) {
+      const rejected = new Client({ name: 'rejected', version: '1' });
+      await expect(
+        rejected.connect(
+          new StreamableHTTPClientTransport(new URL(`${url}/mcp`), {
+            requestInit: { headers: { Authorization: `Bearer ${token}` } },
+          }),
+        ),
+      ).rejects.toThrow('admin or query bearer required');
+      await rejected.close();
+      const direct = await fetch(`${url}/mcp`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          jsonrpc: '2.0',
+          id: 1,
+          method: 'tools/call',
+          params: { name: 'schema' },
+        }),
+      });
+      expect(direct.status).toBe(403);
+    }
+    await client.connect(
+      new StreamableHTTPClientTransport(new URL(`${url}/mcp`), {
+        requestInit: { headers: { Authorization: 'Bearer query-test' } },
+      }),
+    );
+    const { tools } = await client.listTools();
+    expect(tools.map((t) => t.name).sort()).toEqual([
+      'aggregate',
+      'attribution',
+      'funnel',
+      'schema',
+    ]);
+    for (const tool of tools) {
+      expect(tool.description).toBeTruthy();
+      expect(tool.inputSchema.type).toBe('object');
+    }
+    for (const [name, args] of [
+      ['aggregate', { metric: 'invalid' }],
+      ['aggregate', { platform: 'invalid' }],
+      ['funnel', {}],
+      ['funnel', { steps: 'view' }],
+      ['funnel', { steps: 'view,signup', window: -1 }],
+      ['attribution', { group_by: 'invalid' }],
+    ] as const) {
+      const result = await client.callTool({ name, arguments: args });
+      const response = await fetch(
+        `${url}/${name}?${new URLSearchParams(Object.entries(args).map(([k, v]) => [k, String(v)]))}`,
+        { headers: { Authorization: 'Bearer query-test' } },
+      );
+      expect(result.isError).toBe(true);
+      expect(JSON.parse((result.content as { text: string }[])[0]!.text)).toEqual(
+        await response.json(),
+      );
+    }
+    let response: Response;
+    do {
+      response = await fetch(`${url}/schema`, { headers: { Authorization: 'Bearer query-test' } });
+    } while (response.status !== 429);
+    expect(response.headers.get('Retry-After')).toBeTruthy();
+    await expect(client.callTool({ name: 'schema' })).rejects.toThrow();
+  } finally {
+    await client.close();
+    server.stop(true);
+    await beacon.shutdown();
+  }
+});
+
+import { closeDb, createDb } from '../../apps/server/src/storage/db';
+import { runMigrations } from '../../apps/server/src/storage/migrate';
+import { registerDbCoverageGuard, TEST_DB } from '../../apps/server/test/dbGuard';
+
+registerDbCoverageGuard();
+test.skipIf(!TEST_DB)('all four tools equal seeded GET results with capture enabled', async () => {
+  const sql = createDb({ connectionString: TEST_DB! });
+  await runMigrations(sql);
+  const products = ['mcp-a', 'mcp-b'];
+  const beacon = createBeacon({
+    productId: 'mcp-capture',
+    basePath: '/custom',
+    postgres: { connectionString: TEST_DB! },
+    queryToken: 'query-test',
+    channelMapping: { paid: ['google'] },
+    flushInterval: 60000,
+  });
+  const app = new Hono();
+  app.use('*', beacon.middleware());
+  app.route(beacon.basePath, beacon.router());
+  const server = Bun.serve({ port: 0, fetch: app.fetch });
+  const url = `http://localhost:${server.port}/custom`;
+  const client = new Client({ name: 'parity', version: '1' });
+  try {
+    await sql`DELETE FROM beacon_events WHERE product_id = ANY(${products})`;
+    await sql`DELETE FROM beacon_meta WHERE product_id = ANY(${products})`;
+    for (const product of products) {
+      for (const [event, time] of [
+        ['view', '2026-03-01T00:00:00Z'],
+        ['signup', '2026-03-01T00:01:00Z'],
+      ]) {
+        await sql`INSERT INTO beacon_events (product_id,event_type,timestamp,user_id,attribution,properties)
+          VALUES (${product},${event!},${time!},${product},'{"utm_source":"google"}','{"page":"home"}')`;
+        await sql`INSERT INTO beacon_meta (product_id,event_type,count) VALUES (${product},${event!},1)`;
+      }
+    }
+    await client.connect(
+      new StreamableHTTPClientTransport(new URL(`${url}/mcp`), {
+        requestInit: { headers: { Authorization: 'Bearer query-test' } },
+      }),
+    );
+    const common = {
+      product_id: products[0]!,
+      after: '2026-03-01T00:00:00Z',
+      before: '2026-03-02T00:00:00Z',
+    };
+    for (const [name, args] of [
+      ['schema', {}],
+      ['aggregate', { ...common, group_by: 'event_type' }],
+      ['funnel', { ...common, steps: 'view,signup', window: 3600 }],
+      ['attribution', { ...common, group_by: 'channel' }],
+    ] as const) {
+      const result = await client.callTool({ name, arguments: args });
+      expect(result.isError).not.toBe(true);
+      const response = await fetch(
+        `${url}/${name}?${new URLSearchParams(Object.entries(args).map(([k, v]) => [k, String(v)]))}`,
+        { headers: { Authorization: 'Bearer query-test' } },
+      );
+      expect(response.status).toBe(200);
+      const data = await response.json();
+      expect(JSON.stringify(data)).toContain(
+        name === 'schema'
+          ? 'mcp-a'
+          : name === 'attribution'
+            ? 'paid'
+            : name === 'aggregate'
+              ? 'signup'
+              : 'overall_conversion',
+      );
+      expect(JSON.parse((result.content as { text: string }[])[0]!.text)).toEqual(data);
+    }
+  } finally {
+    await client.close();
+    server.stop(true);
+    await beacon.shutdown();
+    await sql`DELETE FROM beacon_events WHERE product_id = ANY(${[...products, 'mcp-capture']})`;
+    await sql`DELETE FROM beacon_meta WHERE product_id = ANY(${[...products, 'mcp-capture']})`;
+    await closeDb(sql);
+  }
+});
