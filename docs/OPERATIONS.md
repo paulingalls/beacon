@@ -126,6 +126,64 @@ curl -fsS https://beacon.vodshorter.com/health  # verify expected commit
 sudo systemctl start beacon-deploy.timer
 ```
 
+### Bun 1.5.0 upgrade
+
+Run this in one sitting before releasing 0.3.1, while the deployed checkout is
+0.3.0. Generated test certificates do not prove the production CA. Pause deploys
+and wait until the deploy service is idle:
+
+```bash
+sudo systemctl stop beacon-deploy.timer
+systemctl status beacon-deploy.service
+```
+
+Install the explicit version as beacon; the release pin still says 1.4.4:
+
+```bash
+sudo -u beacon -H bash <<'APP'
+set -eo pipefail
+curl -fsSL https://bun.sh/install | bash -s bun-v1.5.0
+test "$(/home/beacon/.bun/bin/bun --version)" = 1.5.0
+APP
+```
+
+Without restarting the service, prove the real CA with the migration path used
+by deploy. Do not enable shell tracing or print credentials:
+
+```bash
+sudo -u beacon -H bash <<'APP'
+set -eo pipefail
+cd /home/beacon/app
+test "$(/home/beacon/.bun/bin/bun --version)" = 1.5.0
+set -a
+. /home/beacon/.env.production
+set +a
+: "${DATABASE_CA_CERT:?DATABASE_CA_CERT must name the production CA}"
+/home/beacon/.bun/bin/bun --no-env-file run apps/server/src/storage/migrate.ts
+APP
+```
+
+Require exit 0 and `No pending migrations.` before proceeding. This command is
+idempotent and advisory-locked. The OpenSSL check below is diagnostic only.
+If installation or proof fails, do not release: immediately run the runtime
+repair block above to reinstall the release's 1.4.4, verify its version is
+`1.4.4`, then resume `beacon-deploy.timer`. Code rollback does not restore Bun.
+
+After successful proof, release 0.3.1 through the established workflow, then run:
+
+```bash
+sudo systemctl start beacon-deploy.service
+sudo journalctl -u beacon-deploy --since today
+curl -fsS https://beacon.vodshorter.com/health
+sudo /usr/local/sbin/beacon-integrity
+```
+
+Verify migration success in the journal, the expected release `health.commit`,
+an authenticated `/analytics/schema` response using the existing admin token,
+and every integrity verdict PASS. Then resume `beacon-deploy.timer`. Integrity's
+Bun hash check is expected to FAIL between the binary upgrade and deployment of
+the new pin (its timer runs Monday 12:00 UTC and ten minutes after boot).
+
 Manual rollback with timer paused and service idle:
 
 ```bash
