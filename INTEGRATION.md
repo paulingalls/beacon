@@ -364,6 +364,8 @@ A built-in dashboard is available at `/analytics/dashboard` (configurable). It r
 
 Beacon's query API is designed for direct use by AI agents. The `/analytics/schema` endpoint provides full introspection so an agent can discover the data model and construct appropriate queries without prior knowledge. Beacon also serves MCP over stateless Streamable HTTP at `/analytics/mcp`, enabling Claude (via Claude Code, chat, or custom agent configurations) to connect directly and query analytics across the full PI Innovations portfolio.
 
+The read-only credential, the Claude Code setup command and the tool list are in [`docs/AGENT_ACCESS.md`](./docs/AGENT_ACCESS.md).
+
 ## Configuration reference
 
 `createHttpBeacon(options)` for server-side products (see `HttpBeaconOptions` in `packages/beacon/src/httpBeacon.ts` for the full list):
@@ -482,41 +484,3 @@ A persistence failure returns 500 and rolls back database changes, including the
 purged memory stays discarded, and the DELETE is safe to retry. Stop emitting events for the user:
 events emitted after the call are the caller's responsibility. Call the instance buffering those
 events; this endpoint does not coordinate other Beacon instances or prevent future associations.
-
-### Agent read credential
-
-Generate an independent optional query secret with `openssl rand -hex 32` and set
-`QUERY_TOKEN` in the server environment. Give agents only that credential in their
-agent environment. It reads every product in the deployment; per-product isolation
-is not provided. It cannot erase events, identify visitors, create short links or
-open the dashboard. These routes keep their existing admin/trusted-ingest rules.
-
-With the server running locally and QUERY_TOKEN exported in the agent shell:
-
-```sh
-curl --fail -H "Authorization: Bearer $QUERY_TOKEN" http://localhost:8080/analytics/schema
-```
-
-The five GET routes listed above accept the query token and share the existing
-query limiter. MCP is served at `/analytics/mcp` with the same read gate and query limiter.
-
-### Claude Code MCP connection
-
-Set `BEACON_QUERY_TOKEN` in the environment before starting Claude Code, then run:
-
-```sh
-claude mcp add --transport http --scope project beacon https://beacon.vodshorter.com/analytics/mcp --header 'Authorization: Bearer ${BEACON_QUERY_TOKEN}'
-claude mcp list
-```
-
-For a local server use `http://localhost:8080/analytics/mcp`. Project configuration
-stores the variable reference in `.mcp.json`; approve the project server if prompted.
-Use Cordelia's server URL for her deployment. Each deployment serves every product
-in its own database; its query token reads all of them. OAuth is not supported.
-
-The four tools are `schema`, `aggregate`, `funnel`, and `attribution`; they return
-the matching GET endpoint JSON. Attribution currently covers short-link clicks only.
-There is no raw events or journeys tool. Parameters follow GET query semantics;
-`window` is an integer in seconds. Endpoint validation errors are tool errors with
-the original message; wrong JSON types can instead produce protocol validation
-errors. Every MCP HTTP request consumes the shared query quota, including discovery.

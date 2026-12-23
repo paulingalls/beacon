@@ -5,8 +5,8 @@ import { z } from 'zod';
 
 const common = {
   product_id: z.string().optional().describe('Product to query'),
-  after: z.string().optional().describe('Start timestamp (ISO 8601)'),
-  before: z.string().optional().describe('End timestamp (ISO 8601)'),
+  after: z.string().optional().describe('Start timestamp (ISO 8601); defaults to 30 days ago'),
+  before: z.string().optional().describe('End timestamp (ISO 8601); defaults to now'),
   platform: z.string().optional().describe('Platform filter'),
   user_id: z.string().optional().describe('User filter'),
 };
@@ -29,7 +29,11 @@ const tools = {
     inputSchema: {
       ...common,
       steps: z.string().optional().describe('Comma-separated ordered event types'),
-      window: z.number().int().optional().describe('Conversion window in seconds'),
+      window: z
+        .number()
+        .int()
+        .optional()
+        .describe('Conversion window in seconds; defaults to 86400 (24 hours)'),
     },
   },
   attribution: {
@@ -38,7 +42,12 @@ const tools = {
     inputSchema: {
       ...common,
       group_by: z.string().optional().describe('Attribution grouping dimension'),
-      conversion_event: z.string().optional().describe('Conversion event type'),
+      conversion_event: z
+        .string()
+        .optional()
+        .describe(
+          'Event type that counts as a conversion; defaults to signup, so pass the name this product uses (see schema)',
+        ),
     },
   },
 };
