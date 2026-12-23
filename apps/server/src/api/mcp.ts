@@ -2,6 +2,7 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js';
 import type { Handler, Hono } from 'hono';
 import { z } from 'zod';
+import { AGGREGATE_GROUP_BY } from '../query/aggregate';
 
 const common = {
   product_id: z.string().optional().describe('Product to query'),
@@ -21,7 +22,10 @@ const tools = {
       ...common,
       event_type: z.string().optional().describe('Event type filter'),
       metric: z.string().optional().describe('Aggregation metric'),
-      group_by: z.string().optional().describe('Grouping dimension'),
+      group_by: z
+        .string()
+        .optional()
+        .describe(`Grouping: ${AGGREGATE_GROUP_BY.join(', ')}`),
     },
   },
   funnel: {
