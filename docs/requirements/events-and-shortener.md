@@ -79,9 +79,9 @@ Protected by the admin-only `isAdmin` check. The query token is refused.
     "destination": "https://clipcast.com/signup",
     "product_id": "clipcast",
     "campaign": {
-        "source": "twitter",
-        "medium": "social",
-        "campaign": "launch-2026"
+        "utm_source": "twitter",
+        "utm_medium": "social",
+        "utm_campaign": "launch-2026"
     },
     "expires_at": "2026-12-31T23:59:59Z"
 }
@@ -98,6 +98,8 @@ Protected by the admin-only `isAdmin` check. The query token is refused.
     "expires_at": "2026-12-31T23:59:59Z"
 }
 ```
+
+`campaign` is stored as sent. `GET /attribution` groups by `utm_*` keys only, so other names are kept but never reported.
 
 The short URL base domain is configurable via `shortDomain` config (e.g., `https://pi.ink`).
 
