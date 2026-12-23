@@ -3,6 +3,7 @@ import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/
 import type { Handler, Hono } from 'hono';
 import { z } from 'zod';
 import { AGGREGATE_GROUP_BY } from '../query/aggregate';
+import { ATTRIBUTION_INTERVALS } from '../query/attribution';
 
 const common = {
   product_id: z.string().optional().describe('Product to query'),
@@ -63,10 +64,16 @@ const tools = {
   },
   attribution: {
     description:
-      'Measure campaign clicks, distinct visitors and conversions across products, including view-event UTM properties and short-link clicks.',
+      'Measure campaign clicks, distinct visitors and conversions across products, including view-event UTM properties and short-link clicks. With interval, split page visitors by UTC period, including an untagged group only for visitors with no grouped key.',
     inputSchema: {
       ...common,
       group_by: z.string().optional().describe('Attribution grouping dimension'),
+      interval: z
+        .string()
+        .optional()
+        .describe(
+          `UTC page-visitor periods: ${ATTRIBUTION_INTERVALS.join(', ')}; excludes conversions`,
+        ),
       conversion_event: z
         .string()
         .optional()
