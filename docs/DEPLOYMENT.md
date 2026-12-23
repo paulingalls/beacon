@@ -194,7 +194,7 @@ DATABASE_URL=postgres://beacon:<password>@private-<cluster-host>:25060/beacon_pr
 DATABASE_CA_CERT=/etc/beacon/db-ca.crt
 ADMIN_TOKEN=<openssl rand -hex 32>
 TRUSTED_INGEST_TOKEN=<openssl rand -hex 32>
-SHORT_DOMAIN=https://beacon.vodshorter.com
+SHORT_DOMAIN=https://go.vodshorter.com
 ```
 
 Install the cluster CA first: [Database CA install and rotation](./OPERATIONS.md#database-ca-install-and-rotation).

@@ -2,12 +2,8 @@
 # proxies to the Bun server on localhost:8080.
 # Install to /etc/caddy/Caddyfile, then: sudo systemctl reload caddy
 #
-# The host below is the interim production hostname. Beacon's first integration
-# target is vodshorter, so it lives at a subdomain of vodshorter.com until a
-# dedicated short domain is chosen — then replace this host (or add the new one
-# as a second site block) and `systemctl reload caddy`. The host's A record must
-# point at the droplet BEFORE Caddy starts, so the ACME HTTP/TLS-ALPN challenge
-# resolves.
+# Each host's A record must point at the droplet BEFORE Caddy loads it, so the ACME
+# HTTP/TLS-ALPN challenge resolves.
 #
 # No on-disk access log block on purpose: Caddy's apt systemd unit ships with
 # ProtectSystem hardening that blocks writes to /var/log/caddy without a
@@ -15,5 +11,24 @@
 beacon.vodshorter.com {
 	reverse_proxy localhost:8080
 	encode gzip zstd
+	header -Server
+}
+
+# Public short links only. /health also has six characters, so it is excluded by name.
+go.vodshorter.com {
+	@code {
+		method GET HEAD
+		path_regexp ^/[A-Za-z0-9]{6}$
+		not path_regexp ^/health$
+	}
+	handle @code {
+		reverse_proxy localhost:8080
+	}
+	handle / {
+		redir https://vodshorter.com/
+	}
+	handle {
+		respond 404
+	}
 	header -Server
 }
