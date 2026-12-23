@@ -17,7 +17,8 @@ export function createJourneysHandler(sql: Sql): Handler {
     try {
       const common = parseCommonParams(c);
       const visitor = c.req.query('visitor_token')?.trim() || undefined;
-      const campaign = c.req.query('utm_campaign')?.trim() || undefined;
+      const rawCampaign = c.req.query('utm_campaign');
+      const campaign = rawCampaign?.trim() ? rawCampaign : undefined;
       const byVisitor = Boolean(common.userId || visitor);
       // Every visitor's trail would grow with traffic, so it is built only for one visitor.
       const detail = byVisitor

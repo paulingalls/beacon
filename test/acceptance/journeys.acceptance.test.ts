@@ -130,6 +130,35 @@ describe.skipIf(!TEST_DB)('journeys over captured HTTP', () => {
       expect(bounded.entries).toHaveLength(100);
       expect(bounded.exits).toHaveLength(100);
       expect(bounded.paths.at(-1)).toEqual({ pages: ['/bound-098'], journeys: 1 });
+      expect(
+        (
+          await fetch(`${url}/events`, {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({
+              visitor_token: 'padded-campaign',
+              events: [
+                {
+                  event_type: 'page_view',
+                  timestamp: '2031-01-01T14:00:00Z',
+                  properties: { path: '/padded', utm_campaign: ' spring ' },
+                },
+              ],
+            }),
+          })
+        ).status,
+      ).toBe(202);
+      await beacon.flush();
+      const attribution = await fetch(
+        `${url}/attribution?product_id=journeys&after=2031-01-01&before=2031-01-02&group_by=utm_campaign`,
+      );
+      expect(attribution.status).toBe(200);
+      const key = (await attribution.json()).groups.find(
+        (g: { key: string }) => g.key === ' spring ',
+      ).key;
+      const padded = await read(`&utm_campaign=${encodeURIComponent(key)}`);
+      expect(padded.paths).toEqual([{ pages: ['/padded'], journeys: 1 }]);
+      expect(padded.filters.utm_campaign).toBe(key);
     } finally {
       host.stop(true);
       await beacon.shutdown();
