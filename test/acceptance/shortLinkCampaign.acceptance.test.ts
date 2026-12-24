@@ -78,6 +78,18 @@ test.skipIf(!TEST_DB)('campaign redirect, creation and conversion over HTTP', as
         '/landing?utm_source=&utm_source=own',
       ],
       [
+        '/landing?utm_campaign=a&utm_campaign=b',
+        {},
+        '?utm_content=c',
+        '/landing?utm_campaign=a&utm_campaign=b&utm_content=c',
+      ],
+      [
+        '/landing?utm_campaign=',
+        { utm_campaign: 'spring' },
+        '',
+        '/landing?utm_campaign=&utm_campaign=spring',
+      ],
+      [
         '/landing',
         { utm_campaign: ' ', utm_source: 42 },
         '?utm_campaign=valid',
@@ -135,13 +147,15 @@ test.skipIf(!TEST_DB)('campaign redirect, creation and conversion over HTTP', as
       await beacon.flush();
       const [click] =
         await sql`SELECT attribution, properties FROM beacon_events WHERE event_type = 'short_link_click' AND properties->>'code' = ${code}`;
-      const expectedTags = Object.fromEntries(
-        [...new URL(base + expected).searchParams].filter(
-          ([k, v]) =>
-            (k.startsWith('utm_') && v.trim()) ||
-            ['gclid', 'fbclid', 'msclkid', 'dclid', 'ttclid', 'li_fat_id'].includes(k),
-        ),
-      );
+      // First eligible value per key, matching what the landing page's capture reads.
+      const expectedTags: Record<string, string> = {};
+      for (const [k, v] of new URL(base + expected).searchParams)
+        if (
+          !(k in expectedTags) &&
+          ((k.startsWith('utm_') && v.trim()) ||
+            ['gclid', 'fbclid', 'msclkid', 'dclid', 'ttclid', 'li_fat_id'].includes(k))
+        )
+          expectedTags[k] = v;
       expect(click?.attribution).toEqual({
         ...(campaign.custom ? { custom: campaign.custom } : {}),
         ...expectedTags,
@@ -162,6 +176,9 @@ test.skipIf(!TEST_DB)('campaign redirect, creation and conversion over HTTP', as
         await expect(
           beacon.createShortLink({ destination, productId: product, campaign }),
         ).rejects.toThrow('campaign');
+        const [refused] =
+          await sql`SELECT count(*)::int AS n FROM beacon_short_links WHERE product_id = ${product} AND campaign->>'utm_campaign' = 'other'`;
+        expect(refused?.n).toBe(0);
       } else {
         expect(response.status).toBe(201);
         expect(
@@ -188,6 +205,17 @@ test.skipIf(!TEST_DB)('campaign redirect, creation and conversion over HTTP', as
       base +
         '/landing?utm_campaign=own&utm_source=destination&utm_medium=email&utm_term=term&utm_content=request',
     );
+    await beacon.flush();
+    const [legacyClick] =
+      await sql`SELECT attribution, properties FROM beacon_events WHERE event_type = 'short_link_click' AND properties->>'code' = ${legacy}`;
+    expect(legacyClick?.attribution).toEqual({
+      utm_campaign: 'own',
+      utm_source: 'destination',
+      utm_medium: 'email',
+      utm_term: 'term',
+      utm_content: 'request',
+    });
+    expect(legacyClick?.properties.requested_campaign).toBeUndefined();
     const link = await beacon.createShortLink({
       destination: `${base}/landing`,
       productId: product,

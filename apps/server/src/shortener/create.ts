@@ -51,8 +51,6 @@ export function createCreateHandler(opts: CreateOptions): Handler {
     try {
       userId = opts.getUserId?.(c) ?? null;
     } catch (err) {
-      if (err instanceof ShortLinkCampaignConflictError)
-        return errorResponse(c, 'INVALID_PARAMETER', err.message, 'campaign');
       console.warn(`[beacon] create: getUserId failed: ${String(err)}`);
     }
     const ip = opts.ipPolicy
