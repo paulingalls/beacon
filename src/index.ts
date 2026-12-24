@@ -39,4 +39,4 @@ export type {
   BufferStats,
   VisitorTokenRecord,
 } from './types';
-export { extractAttribution } from './visitors/attribution';
+export { extractAttribution, KNOWN_PARAMS } from './visitors/attribution';
