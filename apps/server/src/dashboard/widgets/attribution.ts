@@ -92,11 +92,11 @@ export function attributionWidgetScript(containerId: string): string {
       // Rows are rendered as received — /attribution already orders by clicks desc.
       var body = groups.map(function (g) {
         return '<tr><td>' + Beacon.esc(g.key) + '</td><td>' + g.clicks + '</td><td>' +
-          g.conversions + '</td><td>' + Beacon.pct(g.conversion_rate) + '</td></tr>';
+          g.conversions + '</td><td>' + g.later_conversions + '</td><td>' + Beacon.pct(g.conversion_rate) + '</td></tr>';
       }).join('');
       el.innerHTML = selectMarkup() +
         '<table class="beacon-table"><thead><tr><th>' + Beacon.esc(currentLabel()) +
-        '</th><th>Clicks</th><th>Conversions</th><th>Conversion Rate</th></tr></thead><tbody>' +
+        '</th><th>Clicks</th><th>First conversions</th><th>Later conversions</th><th>Conversion Rate</th></tr></thead><tbody>' +
         body + '</tbody></table>';
     }
     attachGroupBy(Beacon, el);

@@ -1,5 +1,37 @@
 # Changelog
 
+## 0.7.0 — 2026-12-24
+
+- Existing short links now forward eligible campaign tags and ad click IDs to their destinations. Destination tags win, then saved tags, then request tags; a differing request campaign can become utm_content. Clicks record the resolved tags.
+- Creation rejects saved UTM tags that contradict the destination.
+- SDK exports the additive `KNOWN_PARAMS` constant.
+- Add the [campaign guide](docs/CAMPAIGNS.md). Server, SDK and client declare 0.7.0; no migrations.
+
+## 0.6.1 — 2026-12-24
+
+Linked worktree setup persists a unique Compose project, dynamic Postgres publishing and separate browser ports in .env. Tests discover the published database endpoint each run and fail on worktree bootstrap errors. Teardown uses that same project.
+
+Published package behavior is unchanged. No migrations. Server, SDK and client manifests declare `0.6.1`.
+
+## 0.6.0 — 2026-12-24
+
+**`conversions` and `conversion_rate` in `GET /attribution` change meaning for existing callers.**
+
+- `conversions` credits only the first campaign a person ever came through before their first conversion. Before, every campaign they touched counted one. People with no account now count too.
+- `later_conversions` counts converters who came through a campaign after their first one and before converting. `unattributed_conversions` counts converters with no known campaign.
+- `conversion_rate` is the share of a campaign's visitors in the range who went on to convert. Before, it was conversions divided by clicks.
+- An account and its visitor token are one person, even when `/identify` never arrives.
+- Credit tolerates device clocks: a view never counts as later than its receipt, and up to two minutes after the conversion still counts as before it.
+- `interval` accepts `conversion_event` and returns both counts for each period. The dashboard shows First and Later conversions.
+
+See [the contract](docs/requirements/query-api.md#get-analyticsattribution). No migrations. The server, SDK and client manifests all declare version `0.6.0`; SDK and client behavior is unchanged.
+
+## 0.5.1 — 2026-12-24
+
+- Test preload refuses automatic Postgres startup from temporary checkouts, including symlinks. Set `TEST_DATABASE_URL` to probe an existing database or `BEACON_TEST_DB=off` to run DB-free.
+
+Published package behavior is unchanged. No migrations. Server, SDK and client manifests declare `0.5.1`.
+
 ## 0.5.0 — 2026-12-24
 
 - Visitors by campaign over time: `GET /attribution?interval=day|week|month` splits page visitors into UTC periods, with a `null` group for visitors who came without a campaign. It works with every `group_by`, and `/schema` lists the accepted values in `attribution_intervals`. Without `interval` the report is unchanged. See [the contract](docs/requirements/query-api.md#attribution-by-period).

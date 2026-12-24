@@ -1,55 +1,164 @@
 import { describe, expect, test } from 'bun:test';
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
+import { homedir, tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { redactUrl } from './ensure-test-db';
 
-import { decideTestDbAction, redactUrl, verifyExternalDb } from './ensure-test-db';
+const source = join(import.meta.dir, '../..');
 
-// verifyExternalDb is the CI preflight: when TEST_DATABASE_URL is externally
-// preset (CI service container / explicit override), it probes connectivity and
-// must FAIL LOUD (throw) when the DB is unreachable — never return silently,
-// which would let integration suites fail one-by-one with confusing low-level
-// errors. These cases need no live DB: an unreachable host (connection refused)
-// and a malformed connection string both reject fast.
-describe('verifyExternalDb (CI connectivity preflight)', () => {
-  test('throws a TEST_DATABASE_URL-naming error when the host is unreachable', async () => {
-    // Port 1 refuses immediately — a well-formed URL whose Postgres cannot be
-    // reached. The awaited probe must reject, and the message must name the var
-    // so a misconfigured CI service container is obvious at a glance.
-    const url = 'postgres://beacon:beacon@127.0.0.1:1/beacon';
-    await expect(verifyExternalDb(url)).rejects.toThrow(/TEST_DATABASE_URL/);
-  });
-
-  test('rejects (fails loud) on a malformed connection string', async () => {
-    // postgres.js throws synchronously at construction on an out-of-range port
-    // (mirrors db.test.ts port-99999). The preflight must surface that as a
-    // rejection, not swallow it — construction happens inside the probe's guard.
-    const url = 'postgres://u:p@127.0.0.1:99999/db';
-    await expect(verifyExternalDb(url)).rejects.toThrow();
-  });
-});
-
-// The branch ordering is load-bearing (AC2/AC3): a preset URL must win even over
-// BEACON_TEST_DB=off so CI probes it, and off-without-preset must skip DB-free
-// rather than booting docker. Asserted on the pure decider so a future reorder
-// can't pass silently.
-describe('decideTestDbAction (preload branch ordering)', () => {
-  test('preset TEST_DATABASE_URL wins — probe — even when BEACON_TEST_DB=off', () => {
-    const url = 'postgres://beacon:beacon@localhost:5544/beacon';
-    expect(decideTestDbAction({ TEST_DATABASE_URL: url, BEACON_TEST_DB: 'off' })).toEqual({
-      kind: 'probe',
-      url,
+async function checkout(root: string, settings: Record<string, string> = {}, symlink = false) {
+  const home = mkdtempSync(join(homedir(), 'beacon-preload-'));
+  const directory = mkdtempSync(join(root, 'beacon-preload-'));
+  try {
+    if (settings.LINKED) {
+      const primary = join(home, 'primary');
+      mkdirSync(primary);
+      for (const args of [
+        ['init', primary],
+        [
+          '-C',
+          primary,
+          '-c',
+          'user.name=Test',
+          '-c',
+          'user.email=test@example.com',
+          'commit',
+          '--allow-empty',
+          '-m',
+          'fixture',
+        ],
+        ['-C', primary, 'worktree', 'add', '--detach', directory],
+      ]) {
+        const result = Bun.spawnSync(['git', ...args]);
+        if (result.exitCode) throw new Error(result.stderr.toString());
+      }
+    }
+    mkdirSync(join(directory, 'test/setup'), { recursive: true });
+    copyFileSync(
+      join(source, 'test/setup/ensure-test-db.ts'),
+      join(directory, 'test/setup/ensure-test-db.ts'),
+    );
+    copyFileSync(join(source, 'bunfig.toml'), join(directory, 'bunfig.toml'));
+    symlinkSync(join(source, 'node_modules'), join(directory, 'node_modules'));
+    writeFileSync(
+      join(directory, 'smoke.test.ts'),
+      `import { test, expect } from 'bun:test';
+      test('starts', () => { expect(true).toBe(true); console.log('DATABASE=' + process.env.TEST_DATABASE_URL); });`,
+    );
+    const marker = join(home, 'docker-called');
+    writeFileSync(
+      join(home, 'docker'),
+      '#!/bin/sh\nif [ "$DOCKER_FAIL" = yes ]; then exit 1; fi\nif [ "$2" = port ]; then echo "[::]:${DISCOVERED_PORT:-45678}"; exit 0; fi\nprintf "%s\\n" "$@" >> "$DOCKER_MARKER"\n',
+      {
+        mode: 0o755,
+      },
+    );
+    const env = { ...process.env };
+    delete env.TEST_DATABASE_URL;
+    delete env.BEACON_TEST_DB;
+    const alias = join(home, 'checkout');
+    if (symlink) symlinkSync(directory, alias);
+    const child = Bun.spawn([process.execPath, 'test', './smoke.test.ts'], {
+      cwd: symlink ? alias : directory,
+      env: {
+        ...env,
+        BEACON_PG_PORT: '5547',
+        PATH: `${home}:${env.PATH}`,
+        DOCKER_MARKER: marker,
+        ...settings,
+      },
+      stdout: 'pipe',
+      stderr: 'pipe',
     });
-  });
+    const [code, stdout, stderr] = await Promise.all([
+      child.exited,
+      new Response(child.stdout).text(),
+      new Response(child.stderr).text(),
+    ]);
+    return {
+      code,
+      output: stdout + stderr,
+      docker: existsSync(marker) ? readFileSync(marker, 'utf8') : '',
+    };
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+    rmSync(home, { recursive: true, force: true });
+  }
+}
 
-  test('BEACON_TEST_DB=off without a preset URL skips (DB-free), never probes or bootstraps', () => {
-    expect(decideTestDbAction({ BEACON_TEST_DB: 'off' })).toEqual({ kind: 'skip' });
+describe('preload through bun test', () => {
+  for (const root of new Set([tmpdir(), '/tmp'])) {
+    for (const alias of [false, true]) {
+      test(`refuses bootstrap in ${root}, symlink=${alias}`, async () => {
+        const result = await checkout(root, {}, alias);
+        expect(result.docker).toBe('');
+        expect(result.code).not.toBe(0);
+        expect(result.output).toContain('TEST_DATABASE_URL');
+        expect(result.output).toContain('BEACON_TEST_DB=off');
+      });
+    }
+  }
+  test('off stays DB-free in a temporary checkout', async () => {
+    const result = await checkout(tmpdir(), { BEACON_TEST_DB: 'off' });
+    expect(result.code).toBe(0);
+    expect(result.docker).toBe('');
+    expect(result.output).toContain('DATABASE=undefined');
   });
-
-  test('neither set — bootstrap docker', () => {
-    expect(decideTestDbAction({})).toEqual({ kind: 'bootstrap' });
+  // Port 99999 fails at postgres.js construction; port 1 fails on the awaited query.
+  for (const [off, port] of [
+    ['', '99999'],
+    ['off', '1'],
+  ]) {
+    test(`explicit URL on port ${port} probes even with off=${off}`, async () => {
+      const result = await checkout(tmpdir(), {
+        TEST_DATABASE_URL: `postgres://u:p@127.0.0.1:${port}/db`,
+        BEACON_TEST_DB: off,
+      });
+      expect(result.code).not.toBe(0);
+      expect(result.output).toContain('is set but its Postgres is unreachable');
+      expect(result.docker).toBe('');
+    });
+  }
+  test('linked checkout publishes the port Docker chose', async () => {
+    const result = await checkout(homedir(), { LINKED: 'yes', DISCOVERED_PORT: '45679' });
+    expect(result.code).toBe(0);
+    expect(result.output).toContain('localhost:45679/beacon');
+  });
+  for (const settings of [{ DOCKER_FAIL: 'yes' }, { DISCOVERED_PORT: 'invalid' }]) {
+    test('linked checkout refuses failed bootstrap ' + JSON.stringify(settings), async () => {
+      const result = await checkout(homedir(), { LINKED: 'yes', ...settings });
+      expect(result.code).not.toBe(0);
+      expect(result.output).not.toContain('DATABASE=postgres');
+    });
+  }
+  test('ordinary checkout and temporary-prefix sibling bootstrap', async () => {
+    const root = mkdtempSync(join(homedir(), 'beacon-roots-'));
+    try {
+      const temporary = join(root, 'scratch');
+      const sibling = join(root, 'scratch-sibling');
+      mkdirSync(temporary);
+      mkdirSync(sibling);
+      for (const location of [root, sibling]) {
+        const result = await checkout(location, { TMPDIR: temporary });
+        expect(result.code).toBe(0);
+        expect(result.docker).toBe('compose\nup\n-d\n--wait\n--wait-timeout\n60\n');
+        expect(result.output).toContain('DATABASE=postgres://beacon:beacon@localhost:45678/beacon');
+      }
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 });
 
-// redactUrl is the credential-scrubber for shared CI logs; a regression would leak
-// a real TEST_DATABASE_URL password. Assert both the strip and the fail-safe fallback.
 describe('redactUrl (credential scrubbing for CI logs)', () => {
   test('strips user:password userinfo from a well-formed URL', () => {
     const redacted = redactUrl('postgres://beacon:s3cret@localhost:5544/beacon');

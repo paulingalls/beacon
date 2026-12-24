@@ -45,3 +45,5 @@ Beacon operates without cookies or any client-side storage. There is no third-pa
 - **[docs/REQUIREMENTS.md](./docs/REQUIREMENTS.md)** — the implementation contract: every field, endpoint, and config option.
 - **[docs/DEPLOYMENT.md](./docs/DEPLOYMENT.md)** — deploying the Beacon server (DigitalOcean droplet, Caddy + systemd, autodeploy).
 - **[docs/BEACON_OVERVIEW.md](./docs/BEACON_OVERVIEW.md)** — product overview and design rationale.
+
+For campaign operators: [Campaign guide](docs/CAMPAIGNS.md).

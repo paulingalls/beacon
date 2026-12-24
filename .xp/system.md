@@ -49,3 +49,12 @@ Biome for lint/format; lefthook git hooks; GitHub Actions CI and deploy.
 - Register any new subprocess or seconds-scale suite in BOTH `test:story`'s ignore list
   and `test:slow`, so the per-commit tiers stay fast.
 - Run `bun run format` before committing (Biome import-sort blocks the hook).
+
+- Linked worktrees run `scripts/setup-worktree.sh` via the setup hook: frozen install
+  and persistent gitignored .env settings (unique Compose project, Postgres port 0,
+  OS-selected browser ports). Setup refuses the primary and preserves existing values.
+  Shell overrides win; explicit TEST_DATABASE_URL wins over bootstrap. The preload
+  discovers the published Postgres port every run and fails on linked-worktree errors.
+  Teardown reads the same project settings. Destructive suites remain sequential
+  within a checkout; configured worktrees can run concurrently. Primary ports stay
+  5544 and 3917–3919.

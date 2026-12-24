@@ -1,5 +1,6 @@
 import { Hono } from 'hono';
 import { createBeacon } from '../../../apps/server/src/createBeacon';
+import { ADMIN_PORT, CUSTOM_PORT, DENY_PORT } from './helpers';
 
 import '../../setup/ensure-test-db';
 import { closeDb, createDb } from '../../../apps/server/src/storage/db';
@@ -14,9 +15,6 @@ if (!TEST_DB) {
   );
   process.exit(1);
 }
-
-const ADMIN_PORT = Number(process.env.ADMIN_PORT ?? 3917);
-const DENY_PORT = Number(process.env.DENY_PORT ?? 3918);
 
 const DAY = 86_400_000;
 const base = Date.now() - 10 * DAY;
@@ -42,7 +40,15 @@ const ev = (
 
 const SEED = [
   ev('clipcast', 'request', at(0), 'u1', null, { path: '/home' }, { utm_source: 'google' }),
-  ev('clipcast', 'signup', at(3_600_000), 'u1', null, {}, {}),
+  ev(
+    'clipcast',
+    'signup',
+    at(3_600_000),
+    'u1',
+    null,
+    {},
+    { utm_source: 'twitter', utm_medium: 'social' },
+  ),
   ev('clipcast', 'request', at(0), 'u2', null, { path: '/pricing' }, { utm_source: 'google' }),
   ev('clipcast', 'signup', at(1_800_000), 'u2', null, {}, {}),
   ev('clipcast', 'request', at(0), null, 'v3', { path: '/home' }, { utm_source: 'twitter' }),
@@ -131,7 +137,7 @@ function serve(port: number, isAdmin: boolean, basePath = '/analytics') {
 
 serve(ADMIN_PORT, true);
 serve(DENY_PORT, false);
-serve(3919, true, '/custom/analytics');
+serve(CUSTOM_PORT, true, '/custom/analytics');
 console.log(
   `[dashboard-e2e] admin on :${ADMIN_PORT}, deny on :${DENY_PORT} — seeded ${SEED.length} events`,
 );

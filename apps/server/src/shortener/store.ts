@@ -2,6 +2,7 @@ import type { Sql } from 'postgres';
 import type { CursorKey } from '../query/events';
 import type { JsonInput } from '../storage/db';
 import { generateCode } from './codeGen';
+import { validateCampaign } from './destination';
 
 /** Max code-generation attempts before giving up on collisions (REQUIREMENTS.md §7.1). */
 const MAX_CODE_ATTEMPTS = 3;
@@ -64,6 +65,8 @@ export async function createShortLink(
   if (!params.productId) {
     throw new Error('[beacon] createShortLink: productId is required');
   }
+
+  validateCampaign(params.destination, params.campaign ?? {});
 
   for (let attempt = 0; attempt < MAX_CODE_ATTEMPTS; attempt++) {
     const code = generate();

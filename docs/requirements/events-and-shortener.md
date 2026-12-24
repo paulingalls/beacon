@@ -128,7 +128,7 @@ Protected by the admin-only `isAdmin` check. The query token is refused.
 }
 ```
 
-`campaign` is stored as sent. `GET /attribution` groups by `utm_*` keys only, so other names are kept but never reported.
+`campaign` is stored as sent, except creation refuses conflicting eligible destination/saved UTM tags with 400 INVALID_PARAMETER naming `campaign`. Programmatic creation throws ShortLinkCampaignConflictError naming the conflicting key. `GET /attribution` groups by `utm_*` keys only, so other names are kept but never reported.
 
 The short URL base domain is configurable via `shortDomain` config (e.g., `https://pi.ink`).
 
@@ -142,11 +142,23 @@ The short URL base domain is configurable via `shortDomain` config (e.g., `https
 4. Log a `short_link_click` event to the event buffer with:
    - `product_id` from the short link record
    - `properties`: `{ code }` — a destination may carry a bearer credential; retrieve it by joining the event's `properties.code` to `beacon_short_links.code`.
-   - `attribution`: campaign data from the short link record, merged with any URL params on the short link request
+   - `attribution`: resolved destination tags plus custom saved campaign keys (see below)
    - Standard request metadata (IP, user-agent, referrer)
-5. Return `302` redirect to `destination`
+5. Return `302` to the resolved destination below
 
 The redirect must be fast. The DB lookup should use the primary key index. Event logging and click count increment are non-blocking.
+
+### Campaign forwarding
+
+Only the SDK's `KNOWN_PARAMS` (five UTM keys and gclid, fbclid, msclkid, dclid, ttclid, li_fat_id) are forwarded. Never forward `_bcn_` or unknown request keys. Eligible values are nonblank strings of at most 200 characters, at every source. First eligible repeated destination/request value wins.
+
+Per key: destination, saved campaign, short request. Lower sources fill missing keys. A differing request utm_campaign becomes utm_content only if no source supplies eligible content; otherwise properties.requested_campaign retains the losing campaign on the click. Saved custom keys remain click-only; ineligible saved known tags no longer appear on the click. Click attribution contains the resolved tags the destination receives.
+
+Creation compares eligible UTM values only; matching, complementary and ineligible saved values are accepted. Legacy conflicts still redirect with destination precedence. The cached record is never mutated.
+
+Append encodeURIComponent-encoded key/value pairs before the first fragment without rewriting any original bytes, including repeats, order, encoding and blank values. Use no separator after trailing ? or &, otherwise & for an existing query or ? for none. With nothing to add, return the original destination. An eligible existing key gets no new duplicate. Signed destinations may reject added parameters; there is no exception for them.
+
+SDK extraction remains first nonempty, without the eligibility limit. A malformed destination with a whitespace or oversized value before an appended eligible value can therefore yield different visit attribution from the click.
 
 ### 7.3 Caching
 
