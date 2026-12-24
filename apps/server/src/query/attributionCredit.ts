@@ -1,5 +1,57 @@
-import type { Sql } from 'postgres';
+import type { PendingQuery, Row, Sql } from 'postgres';
+import type { CommonQueryParams } from '../api/params';
 
-export function attributionPerson(sql: Sql) {
-  return sql`COALESCE(user_id, visitor_token)`;
+export function attributionCredit(
+  sql: Sql,
+  common: CommonQueryParams,
+  utmKey: string,
+  key: PendingQuery<Row[]>,
+  conversionEvent: string,
+) {
+  let scope = sql`TRUE`;
+  if (common.productId) scope = sql`${scope} AND product_id = ${common.productId}`;
+  if (common.userId) scope = sql`${scope} AND person = ${`u:${common.userId}`}`;
+  const platform = common.platform ? sql`platform = ${common.platform}` : sql`TRUE`;
+  return sql`
+    links AS (
+      SELECT DISTINCT ON (visitor_token) visitor_token, user_id
+      FROM beacon_events WHERE visitor_token IS NOT NULL AND user_id IS NOT NULL
+      ORDER BY visitor_token, timestamp, event_id
+    ), resolved AS (
+      SELECT e.*, CASE WHEN e.user_id IS NOT NULL THEN 'u:' || e.user_id
+        WHEN l.user_id IS NOT NULL THEN 'u:' || l.user_id
+        WHEN e.visitor_token IS NOT NULL THEN 't:' || e.visitor_token END AS person
+      FROM beacon_events e LEFT JOIN links l USING (visitor_token)
+    ), events AS (
+      SELECT *, CASE WHEN attribution->>${utmKey} IS NOT NULL THEN ${key} END AS key
+      FROM resolved WHERE ${scope}
+    ), first_conversions AS (
+      SELECT DISTINCT ON (person) person, timestamp AS converted_at
+      FROM events WHERE event_type = ${conversionEvent} AND person IS NOT NULL
+      ORDER BY person, timestamp, event_id
+    ), converters AS (
+      SELECT * FROM first_conversions
+      WHERE converted_at >= ${common.after} AND converted_at < ${common.before}
+    ), touches AS (
+      SELECT e.person, e.key, e.platform, c.converted_at,
+        row_number() OVER (PARTITION BY e.person ORDER BY e.timestamp, e.event_id) AS ordinal
+      FROM events e JOIN converters c ON e.person = c.person
+      WHERE e.key IS NOT NULL AND e.timestamp <= c.converted_at
+    ), first_touches AS (
+      SELECT * FROM touches WHERE ordinal = 1
+    ), credits AS (
+      SELECT person, key, converted_at, 1 AS conversions, 0 AS later_conversions
+      FROM first_touches WHERE ${platform}
+      UNION ALL
+      SELECT DISTINCT t.person, t.key, t.converted_at, 0, 1
+      FROM touches t JOIN first_touches f USING (person)
+      WHERE t.key <> f.key AND ${common.platform ? sql`t.platform = ${common.platform}` : sql`TRUE`}
+    ), unattributed AS (
+      SELECT c.* FROM converters c WHERE NOT EXISTS (
+        SELECT 1 FROM first_touches f WHERE f.person = c.person
+      )
+    ), activity AS (
+      SELECT * FROM events WHERE timestamp >= ${common.after} AND timestamp < ${common.before}
+      AND ${platform}
+    )`;
 }

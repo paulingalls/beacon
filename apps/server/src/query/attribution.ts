@@ -7,7 +7,7 @@ import {
   parseCommonParams,
   QueryParamError,
 } from '../api/params';
-import { attributionPerson } from './attributionCredit';
+import { attributionCredit } from './attributionCredit';
 import { attributionPeriods } from './attributionPeriods';
 
 export const ATTRIBUTION_INTERVALS = ['day', 'week', 'month'] as const;
@@ -39,14 +39,6 @@ export interface AttributionHandlerOptions {
    * listed (and every source when this is absent) falls into `other`.
    */
   channelMapping?: Record<string, string[]>;
-}
-
-/** Postgres returns BIGINT counts as strings. */
-interface GroupRow {
-  key: string;
-  clicks: string;
-  visitors: string;
-  conversions: string;
 }
 
 /**
@@ -94,11 +86,6 @@ export function createAttributionHandler(sql: Sql, opts: AttributionHandlerOptio
             `'interval' must be one of: ${ATTRIBUTION_INTERVALS.join(', ')}`,
           );
         interval = rawInterval as AttributionInterval;
-        if (c.req.query('conversion_event')?.trim())
-          throw new QueryParamError(
-            'conversion_event',
-            'conversion_event cannot be combined with interval',
-          );
       }
       groupBy = parseGroupBy(c.req.query('group_by'));
       conversionEvent = parseConversionEvent(c.req.query('conversion_event'));
@@ -118,72 +105,59 @@ export function createAttributionHandler(sql: Sql, opts: AttributionHandlerOptio
 
     try {
       if (interval) {
-        const result = await attributionPeriods(sql, common, utmKey, groupKeyExpr, interval);
-        return c.json({ group_by: groupBy, interval, ...result, filters: buildFilters(common) });
+        const result = await attributionPeriods(
+          sql,
+          common,
+          utmKey,
+          groupKeyExpr,
+          interval,
+          conversionEvent,
+        );
+        return c.json({
+          group_by: groupBy,
+          interval,
+          conversion_event: conversionEvent,
+          ...result,
+          filters: buildFilters(common),
+        });
       }
-      // The conversion cohort: distinct users who fired the conversion_event
-      // within the product + time scope. Platform/user_id click filters are NOT
-      // applied here — a user attributed by a click counts as a conversion if
-      // they converted at all in range, regardless of the converting event's
-      // platform (the click defines the attributed cohort, §5.4).
-      //
-      // Conversions are counted PER GROUP, not deduplicated across groups: a
-      // user who clicked two sources (google + twitter) and converted once is
-      // counted in BOTH groups. This is intentional per §5.4 ("distinct users
-      // who have both the attribution key and a conversion_event" — evaluated
-      // within each group), so SUM(conversions) across groups can exceed the
-      // distinct-converter count and one signup can lift several groups' rates.
-      // Each group answers "of the users this source touched, how many
-      // converted?" — credit is shared across touched sources, not attributed
-      // to one. (Regression-tested in attribution.test.ts.)
-      //
-      // Distinct-actor keying differs by design across the query API: a
-      // conversion requires `user_id IS NOT NULL` (a conversion_event like
-      // `signup` is what turns an anonymous visitor INTO a user, so attribution
-      // credits identified conversions only — §5.4 "distinct users"). Contrast
-      // aggregate's `unique_visitors` and the funnel entity, which use
-      // COALESCE(user_id, visitor_token) to count anonymous actors too. Clicks
-      // here are likewise counted across all attributed events (anonymous
-      // included); only the conversion side is user_id-scoped.
-      let converters = sql`
-        SELECT DISTINCT user_id FROM beacon_events
-        WHERE event_type = ${conversionEvent}
-          AND user_id IS NOT NULL
-          AND timestamp >= ${common.after} AND timestamp < ${common.before}`;
-      if (common.productId) converters = sql`${converters} AND product_id = ${common.productId}`;
-
-      let groups = sql`
-        SELECT ${groupKeyExpr} AS key,
-               COUNT(*) AS clicks,
-               COUNT(DISTINCT ${attributionPerson(sql)}) AS visitors,
-               COUNT(DISTINCT user_id) FILTER (
-                 WHERE user_id IN (SELECT user_id FROM converters)
-               ) AS conversions
-        FROM beacon_events
-        WHERE attribution->>${utmKey} IS NOT NULL
-          AND timestamp >= ${common.after} AND timestamp < ${common.before}`;
-      if (common.productId) groups = sql`${groups} AND product_id = ${common.productId}`;
-      if (common.platform) groups = sql`${groups} AND platform = ${common.platform}`;
-      if (common.userId) groups = sql`${groups} AND user_id = ${common.userId}`;
-      groups = sql`${groups} GROUP BY key ORDER BY clicks DESC, key`;
-
-      const rows =
-        (await sql`WITH converters AS (${converters}) ${groups}`) as unknown as GroupRow[];
+      const relations = attributionCredit(sql, common, utmKey, groupKeyExpr, conversionEvent);
+      const result = await sql`WITH ${relations},
+        clicks AS (
+          SELECT key, count(*)::int AS clicks, count(DISTINCT person)::int AS visitors
+          FROM activity WHERE key IS NOT NULL GROUP BY key
+        ), eligible AS (
+          SELECT a.key, a.person, min(a.timestamp) AS touched_at
+          FROM activity a WHERE a.key IS NOT NULL AND a.person IS NOT NULL
+          GROUP BY a.key, a.person
+        ), rates AS (
+          SELECT e.key, count(*)::int AS converted_visitors
+          FROM eligible e JOIN first_conversions c USING (person)
+          WHERE c.converted_at >= e.touched_at AND c.converted_at < ${common.before}
+          GROUP BY e.key
+        ), credit_counts AS (
+          SELECT key, sum(conversions)::int AS conversions,
+            sum(later_conversions)::int AS later_conversions
+          FROM credits GROUP BY key
+        ), keys AS (SELECT key FROM clicks UNION SELECT key FROM credit_counts)
+        SELECT (SELECT count(*)::int FROM unattributed) AS unattributed_conversions,
+          COALESCE((SELECT jsonb_agg(jsonb_build_object(
+            'key', k.key, 'clicks', COALESCE(c.clicks, 0), 'visitors', COALESCE(c.visitors, 0),
+            'conversions', COALESCE(cc.conversions, 0),
+            'later_conversions', COALESCE(cc.later_conversions, 0),
+            'conversion_rate', CASE WHEN COALESCE(c.visitors, 0) = 0 THEN 0
+              ELSE COALESCE(r.converted_visitors, 0)::float / c.visitors END
+          ) ORDER BY COALESCE(c.clicks, 0) DESC, k.key)
+          FROM keys k LEFT JOIN clicks c USING (key)
+          LEFT JOIN credit_counts cc USING (key) LEFT JOIN rates r USING (key)), '[]'::jsonb) AS groups`;
+      const row = result[0];
+      if (!row) throw new Error('attribution query returned no result');
 
       return c.json({
         group_by: groupBy,
         conversion_event: conversionEvent,
-        groups: rows.map((r) => {
-          const clicks = Number(r.clicks);
-          const conversions = Number(r.conversions);
-          return {
-            key: r.key,
-            clicks,
-            visitors: Number(r.visitors),
-            conversions,
-            conversion_rate: clicks === 0 ? 0 : conversions / clicks,
-          };
-        }),
+        groups: row.groups,
+        unattributed_conversions: row.unattributed_conversions,
         filters: buildFilters(common),
       });
     } catch (err) {

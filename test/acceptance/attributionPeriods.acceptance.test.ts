@@ -9,11 +9,18 @@ registerDbCoverageGuard();
 const period = (
   day: string,
   visitors: number,
-  ...groups: { key: string | null; visitors: number; page_views: number }[]
+  ...groups: {
+    key: string | null;
+    visitors: number;
+    page_views: number;
+    conversions?: number;
+    later_conversions?: number;
+  }[]
 ) => ({
   start: `${day}T00:00:00.000Z`,
   visitors,
-  groups,
+  unattributed_conversions: 0,
+  groups: groups.map((g) => ({ conversions: 0, later_conversions: 0, ...g })),
 });
 test.skipIf(!TEST_DB)(
   'attribution periods use page cohorts and UTC boundaries over HTTP',
@@ -72,39 +79,45 @@ test.skipIf(!TEST_DB)(
         body: {
           group_by: 'utm_campaign',
           interval: 'week',
+          conversion_event: 'signup',
           periods: [
             period('2026-12-14', 1, { key: null, visitors: 1, page_views: 1 }),
             period(
               '2026-12-21',
               2,
-              { key: 'spring', visitors: 1, page_views: 1 },
+              { key: 'spring', visitors: 1, page_views: 1, conversions: 1 },
               { key: 'summer', visitors: 1, page_views: 1 },
-              { key: null, visitors: 1, page_views: 2 },
+              { key: null, visitors: 1, page_views: 2, conversions: 0, later_conversions: 0 },
             ),
           ],
           excluded_page_events: 1,
           filters: { product_id: product, after: '2026-01-01T00:00:00.000Z' },
         },
       });
-      for (const interval of [
-        'hour',
-        'day&conversion_event=signup',
-        'week&conversion_event=signup',
-        'month&conversion_event=signup',
-      ]) {
-        const invalid = await read(`&interval=${interval}`);
-        expect(invalid.status, interval).toBe(400);
-        expect(invalid.body.error, interval).toMatchObject({
-          code: 'INVALID_PARAMETER',
-          parameter: interval.includes('&') ? 'conversion_event' : 'interval',
-        });
-      }
+      const invalid = await read('&interval=hour');
+      expect(invalid.status).toBe(400);
+      expect(invalid.body.error.parameter).toBe('interval');
       expect((await read('&conversion_event=signup')).body).toEqual({
         group_by: 'utm_campaign',
         conversion_event: 'signup',
+        unattributed_conversions: 0,
         groups: [
-          { key: 'spring', clicks: 5, visitors: 2, conversions: 1, conversion_rate: 0.2 },
-          { key: 'summer', clicks: 1, visitors: 1, conversions: 0, conversion_rate: 0 },
+          {
+            key: 'spring',
+            clicks: 5,
+            visitors: 2,
+            conversions: 1,
+            later_conversions: 0,
+            conversion_rate: 0.5,
+          },
+          {
+            key: 'summer',
+            clicks: 1,
+            visitors: 1,
+            conversions: 0,
+            later_conversions: 0,
+            conversion_rate: 0,
+          },
         ],
         filters: { product_id: product, after: '2026-01-01T00:00:00.000Z' },
       });
@@ -129,10 +142,12 @@ test.skipIf(!TEST_DB)(
       const channels = (
         await read('&interval=week', 'after=2026-01-01&before=2027-01-01&group_by=channel')
       ).body;
-      expect(channels.periods[0].groups).toEqual([{ key: 'other', visitors: 1, page_views: 1 }]);
+      expect(channels.periods[0].groups).toEqual([
+        { key: 'other', visitors: 1, page_views: 1, conversions: 0, later_conversions: 0 },
+      ]);
       expect(channels.periods[1].groups).toEqual([
-        { key: 'paid', visitors: 1, page_views: 2 },
-        { key: null, visitors: 1, page_views: 2 },
+        { key: 'paid', visitors: 1, page_views: 2, conversions: 0, later_conversions: 0 },
+        { key: null, visitors: 1, page_views: 2, conversions: 0, later_conversions: 0 },
       ]);
       await insert('boundary', null, '2026-11-30T23:59:59Z');
       await insert('boundary', null, '2026-12-01T00:00:00Z');
@@ -170,8 +185,15 @@ test.skipIf(!TEST_DB)(
       await insert('popular', 'rank-100');
       const ranked = (await read('&interval=week')).body.periods.at(-1);
       expect(ranked.visitors).toBe(104);
-      expect(ranked.groups).toHaveLength(101);
-      expect(ranked.groups.at(-1)).toEqual({ key: null, visitors: 1, page_views: 2 });
+      expect(ranked.groups).toHaveLength(102);
+      expect(ranked.groups.find((g: { key: string }) => g.key === 'spring').conversions).toBe(1);
+      expect(ranked.groups.at(-1)).toEqual({
+        key: null,
+        visitors: 1,
+        page_views: 2,
+        conversions: 0,
+        later_conversions: 0,
+      });
       expect(ranked.groups.slice(0, 100).map((g: { key: string }) => g.key)).toEqual([
         'rank-100',
         ...Array.from({ length: 99 }, (_, i) => `rank-${String(i).padStart(3, '0')}`),

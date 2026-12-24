@@ -62,7 +62,7 @@ test('MCP discovery, endpoint errors, authorization and shared quota over HTTP',
       'short_links',
     ]);
     expect(tools.find((tool) => tool.name === 'attribution')?.description).toBe(
-      'Measure campaign clicks, distinct visitors and conversions across products, including view-event UTM properties and short-link clicks. With interval, split page visitors by UTC period, including an untagged group only for visitors with no grouped key.',
+      'Measure campaign clicks and distinct persons. conversions credits the first campaign; later_conversions counts different campaigns touched before the first conversion. interval accepts conversion_event and splits page visitors and conversion credit by UTC period.',
     );
     expect(
       tools.find((t) => t.name === 'aggregate')?.inputSchema.properties?.group_by,
@@ -73,7 +73,8 @@ test('MCP discovery, endpoint errors, authorization and shared quota over HTTP',
     expect(
       tools.find((t) => t.name === 'attribution')?.inputSchema.properties?.interval,
     ).toMatchObject({
-      description: 'UTC page-visitor periods: day, week, month; excludes conversions',
+      description:
+        'UTC page-visitor and conversion-credit periods: day, week, month; accepts conversion_event',
     });
     for (const tool of tools) {
       expect(tool.description).toBeTruthy();
@@ -183,7 +184,10 @@ test.skipIf(!TEST_DB)('all tools equal seeded GET results with capture enabled',
       ['aggregate', { ...common, group_by: 'event_type' }],
       ['funnel', { ...common, steps: 'view,signup', window: 3600 }],
       ['attribution', { ...common, group_by: 'channel' }],
-      ['attribution', { ...common, group_by: 'utm_campaign', interval: 'week' }],
+      [
+        'attribution',
+        { ...common, group_by: 'utm_source', interval: 'week', conversion_event: 'signup' },
+      ],
     ] as const) {
       const result = await client.callTool({ name, arguments: args });
       expect(result.isError).not.toBe(true);
@@ -196,7 +200,8 @@ test.skipIf(!TEST_DB)('all tools equal seeded GET results with capture enabled',
       if (name === 'schema') {
         expect(data.attribution_intervals).toEqual(['day', 'week', 'month']);
       } else if ('interval' in args) {
-        expect(data.periods[0].groups[0].key).toBe('spring');
+        expect(data.conversion_event).toBe('signup');
+        expect(data.periods[0].groups[0].conversions).toBe(1);
       } else if (name === 'funnel') {
         expect(data.overall_conversion).toBe(1);
       } else {

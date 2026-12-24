@@ -95,7 +95,11 @@ test('edge text is literal and top pages renders the first 20 ranked groups', as
   });
   await page.route('**/analytics/attribution?*', (route) =>
     route.fulfill({
-      json: { groups: [{ key: payload, clicks: 2, conversions: 0, conversion_rate: 0 }] },
+      json: {
+        groups: [
+          { key: payload, clicks: 2, conversions: 0, later_conversions: 0, conversion_rate: 0 },
+        ],
+      },
     }),
   );
   await page.route('**/analytics/funnel?*', (route) => {
@@ -203,7 +207,7 @@ for (const control of ['filters', 'group', 'steps'] as const) {
     const funnel = widget(page, 'Funnel');
     if (control !== 'filters') {
       await page.getByLabel('Product').selectOption('clipcast');
-      await expect(attribution.getByRole('row', { name: 'google 3 2 66.7%' })).toBeVisible();
+      await expect(attribution.getByRole('row', { name: 'google 3 2 0 66.7%' })).toBeVisible();
       await expect(funnel.getByText('Overall conversion: 40.0%')).toBeVisible();
     }
     const endpoint =
@@ -248,7 +252,7 @@ for (const control of ['filters', 'group', 'steps'] as const) {
           await page.getByRole('button', { name: '7d', exact: true }).click();
           await page.getByRole('button', { name: '30d', exact: true }).click();
         } else
-          await expect(attribution.getByRole('row', { name: 'search 2 1 50.0%' })).toBeVisible();
+          await expect(attribution.getByRole('row', { name: 'search 2 1 0 50.0%' })).toBeVisible();
       }
       const response = page.waitForResponse((r) => r.url() === heldUrl);
       release();
@@ -273,7 +277,7 @@ for (const control of ['filters', 'group', 'steps'] as const) {
         ).toBeVisible();
         await expect(
           attribution.getByRole('row', {
-            name: control === 'group' ? 'search 2 1 50.0%' : 'bing 2 1 50.0%',
+            name: control === 'group' ? 'search 2 1 0 50.0%' : 'bing 2 1 0 50.0%',
           }),
         ).toBeVisible();
         await expect(
