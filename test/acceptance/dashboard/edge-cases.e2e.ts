@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { DASH, metric, widget } from './helpers';
+import { CUSTOM, DASH, metric, widget } from './helpers';
 
 test.beforeEach(async ({ page }) => {
   await page.route('https://cdn.jsdelivr.net/**', (route) => route.abort());
@@ -166,7 +166,7 @@ test.describe('local calendar at a custom mount', () => {
   test('single-day To is exclusive next-day midnight and Today starts locally', async ({
     page,
   }) => {
-    await page.goto('http://127.0.0.1:3919/custom/analytics/dashboard');
+    await page.goto(CUSTOM);
     await expect(metric(page)).toHaveText('14Events');
     await page.getByLabel('Product').selectOption('calendar');
     await page.getByLabel('From').fill('2024-03-10');

@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { DASH, metric, widget } from './helpers';
+import { DASH, DENY, metric, widget } from './helpers';
 
 test('renders all four widgets with the seeded data', async ({ page }) => {
   await page.goto(DASH);
@@ -93,7 +93,7 @@ test('a custom From/To date range re-fetches against that window', async ({ page
 });
 
 test('a non-admin caller is denied the dashboard with a 403', async ({ request }) => {
-  const res = await request.get('http://127.0.0.1:3918/analytics/dashboard');
+  const res = await request.get(DENY);
   expect(res.status()).toBe(403);
   expect((await res.json()).error.code).toBe('UNAUTHORIZED');
 });

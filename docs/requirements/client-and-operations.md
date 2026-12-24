@@ -215,6 +215,22 @@ stays DB-free. Otherwise the preload refuses startup with an error in temporary
 checkouts: it compares real paths against both `os.tmpdir()` and `/tmp`, matching
 whole path segments, including entry through symlinks. Set `TEST_DATABASE_URL` or
 `BEACON_TEST_DB=off` to proceed there. Sibling path prefixes remain ordinary checkouts.
+The configured worktree setup hook runs `./scripts/setup-worktree.sh`: it refuses the
+primary checkout, installs frozen dependencies, and appends missing settings to the
+gitignored root `.env`, preserving existing values and unrelated lines. Each linked
+checkout gets a Compose project name derived from repository and checkout identity,
+`BEACON_PG_PORT=0`, and three browser ports selected by the OS at setup. Browser ports
+can rarely collide later; startup fails loudly. Shell environment overrides stored
+values. Bun, Compose and the browser configuration read this file.
+
+The preload discovers Postgres with `docker compose port postgres 5432` on every run,
+including after restarts. A linked checkout fails if Compose startup or discovery
+fails. Explicit `TEST_DATABASE_URL` still wins, including in CI. Primary defaults remain
+5544 for Postgres and 3917–3919 for browser tests. Teardown reads the same `.env` and
+removes only that checkout's stack and anonymous volumes. Run destructive database
+and browser suites sequentially within each checkout; separate configured worktrees
+can run concurrently.
+
 Suites gate on the URL and register the fail-loud coverage guard:
 
 ```typescript
