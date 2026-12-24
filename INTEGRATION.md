@@ -496,6 +496,4 @@ events; this endpoint does not coordinate other Beacon instances or prevent futu
 
 For HTTP `POST /events`, `page_view` and `screen_view` properties may carry `utm_source`, `utm_medium`, `utm_campaign`, `utm_content` and `utm_term`. The server copies nonblank strings of at most 200 characters into attribution, preserving their original values and all properties. Invalid values are omitted without rejecting the event. Other event types do not lift campaign properties. This applies to public and trusted callers.
 
-Attribution credits a person's first campaign and lists later ones separately; `conversion_rate` is the share of a campaign's visitors who went on to convert. Sign-up credit is in effect the campaign of the sign-up visit, because nothing is stored on the device. See [the contract](./docs/requirements/query-api.md#get-analyticsattribution).
-
-For campaign operators: [Campaign guide](docs/CAMPAIGNS.md).
+Attribution credits a person's first campaign and lists later ones separately; `conversion_rate` is the share of a campaign's visitors who went on to convert. Sign-up credit is in effect the campaign of the sign-up visit, because nothing is stored on the device. See [the contract](./docs/requirements/query-api.md#get-analyticsattribution), and the [campaign guide](./docs/CAMPAIGNS.md) for running campaigns.
