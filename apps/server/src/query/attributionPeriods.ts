@@ -1,6 +1,7 @@
 import type { PendingQuery, Row, Sql } from 'postgres';
 import type { CommonQueryParams } from '../api/params';
 import type { AttributionInterval } from './attribution';
+import { attributionCredit } from './attributionCredit';
 import { reportedPage } from './page';
 
 export async function attributionPeriods(
@@ -9,39 +10,52 @@ export async function attributionPeriods(
   utmKey: string,
   groupKeyExpr: PendingQuery<Row[]>,
   interval: AttributionInterval,
+  conversionEvent: string,
 ) {
-  const key = sql`CASE WHEN attribution->>${utmKey} IS NOT NULL THEN ${groupKeyExpr} END`;
-  let scope = sql`timestamp >= ${common.after} AND timestamp < ${common.before}`;
-  if (common.productId) scope = sql`${scope} AND product_id = ${common.productId}`;
-  if (common.platform) scope = sql`${scope} AND platform = ${common.platform}`;
-  if (common.userId) scope = sql`${scope} AND user_id = ${common.userId}`;
+  const relations = attributionCredit(sql, common, utmKey, groupKeyExpr, conversionEvent);
   const rows = await sql`
-    WITH pages AS (
+    WITH ${relations}, pages AS (
       SELECT date_trunc(${interval}, timestamp AT TIME ZONE 'UTC') AS period,
-        COALESCE(user_id, visitor_token) AS identity, ${key} AS key
-      FROM beacon_events WHERE ${scope} AND ${reportedPage(sql)} IS NOT NULL
+        person AS identity, key
+      FROM activity WHERE ${reportedPage(sql)} IS NOT NULL
     ), identified AS (
       SELECT *, bool_or(key IS NOT NULL) OVER (PARTITION BY period, identity) AS tagged
       FROM pages WHERE identity IS NOT NULL
     ), groups AS (
       SELECT period, key, count(*)::int AS page_views, count(DISTINCT identity)::int AS visitors
       FROM identified WHERE key IS NOT NULL OR NOT tagged GROUP BY period, key
+    ), credit_groups AS (
+      SELECT date_trunc(${interval}, converted_at AT TIME ZONE 'UTC') AS period,
+        key, sum(conversions)::int AS conversions, sum(later_conversions)::int AS later_conversions
+      FROM credits GROUP BY period, key
+    ), merged AS (
+      SELECT COALESCE(g.period, c.period) AS period, COALESCE(g.key, c.key) AS key,
+        COALESCE(g.page_views, 0) AS page_views, COALESCE(g.visitors, 0) AS visitors,
+        COALESCE(c.conversions, 0) AS conversions, COALESCE(c.later_conversions, 0) AS later_conversions
+      FROM groups g FULL JOIN credit_groups c ON g.period = c.period AND g.key = c.key
     ), ranked AS (
       SELECT *, row_number() OVER (
         PARTITION BY period, (key IS NULL) ORDER BY visitors DESC, key COLLATE "C"
-      ) AS rank FROM groups
+      ) AS rank FROM merged
     ), listed AS (
       SELECT period, jsonb_agg(jsonb_build_object('key', key, 'page_views', page_views,
-        'visitors', visitors) ORDER BY (key IS NULL), visitors DESC, key COLLATE "C") AS groups
-      FROM ranked WHERE key IS NULL OR rank <= 100 GROUP BY period
+        'visitors', visitors, 'conversions', conversions, 'later_conversions', later_conversions) ORDER BY (key IS NULL), visitors DESC, key COLLATE "C") AS groups
+      FROM ranked WHERE key IS NULL OR rank <= 100 OR conversions > 0 OR later_conversions > 0 GROUP BY period
     ), totals AS (
       SELECT period, count(DISTINCT identity)::int AS visitors FROM identified GROUP BY period
+    ), unassigned AS (
+      SELECT date_trunc(${interval}, converted_at AT TIME ZONE 'UTC') AS period,
+        count(*)::int AS unattributed_conversions FROM unattributed GROUP BY period
+    ), periods AS (
+      SELECT period FROM totals UNION SELECT period FROM listed UNION SELECT period FROM unassigned
     )
     SELECT (SELECT count(*)::int FROM pages WHERE identity IS NULL) AS excluded_page_events,
       COALESCE((SELECT jsonb_agg(jsonb_build_object(
         'start', to_char(period, 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),
-        'visitors', visitors, 'groups', groups) ORDER BY period)
-        FROM totals JOIN listed USING (period)), '[]'::jsonb) AS periods`;
+        'visitors', COALESCE(visitors, 0), 'groups', COALESCE(groups, '[]'::jsonb),
+        'unattributed_conversions', COALESCE(unattributed_conversions, 0)) ORDER BY period)
+        FROM periods LEFT JOIN totals USING (period) LEFT JOIN listed USING (period)
+        LEFT JOIN unassigned USING (period)), '[]'::jsonb) AS periods`;
   const result = rows[0];
   if (!result) throw new Error('attribution periods query returned no result');
   return { periods: result.periods, excluded_page_events: result.excluded_page_events };
