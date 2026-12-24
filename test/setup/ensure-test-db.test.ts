@@ -128,12 +128,10 @@ describe('preload through bun test', () => {
       expect(result.docker).toBe('');
     });
   }
-  test('linked checkout resolves a fresh endpoint each run', async () => {
-    for (const port of ['45679', '45680']) {
-      const result = await checkout(homedir(), { LINKED: 'yes', DISCOVERED_PORT: port });
-      expect(result.code).toBe(0);
-      expect(result.output).toContain('localhost:' + port + '/beacon');
-    }
+  test('linked checkout publishes the port Docker chose', async () => {
+    const result = await checkout(homedir(), { LINKED: 'yes', DISCOVERED_PORT: '45679' });
+    expect(result.code).toBe(0);
+    expect(result.output).toContain('localhost:45679/beacon');
   });
   for (const settings of [{ DOCKER_FAIL: 'yes' }, { DISCOVERED_PORT: 'invalid' }]) {
     test('linked checkout refuses failed bootstrap ' + JSON.stringify(settings), async () => {

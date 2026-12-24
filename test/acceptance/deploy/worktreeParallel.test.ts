@@ -83,7 +83,14 @@ test('configured worktrees persist settings and run independently', async () => 
       expect(first).toStartWith('UNRELATED=kept\n');
       await checkedAsync([setup as string], cwd, env);
       expect(readFileSync(join(cwd, '.env'), 'utf8')).toBe(first);
-      expect(docker(cwd, 'config', '--format', 'json')).toContain('beacon-');
+      const name = JSON.parse(docker(cwd, 'config', '--format', 'json')).name;
+      expect(name).toStartWith('beacon-');
+      if (i === 0) {
+        const sibling = join(primary, 'other-card');
+        checked(['git', 'worktree', 'add', '--detach', sibling], primary, env);
+        await checkedAsync([setup as string], sibling, env);
+        expect(JSON.parse(docker(sibling, 'config', '--format', 'json')).name).not.toBe(name);
+      }
       if (i === 0) {
         const overlay = join(dir, 'overlay.yml');
         writeFileSync(overlay, 'services:\n  postgres: {}\n');
