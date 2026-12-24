@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.8.0
+
+- Compare placements within one campaign with optional `utm_campaign` on attribution GET and MCP, for totals and UTC periods. Campaign credit is decided before splitting placements; missing placements retain a null group.
+
+
 ## 0.7.0 — 2026-12-24
 
 - Existing short links now forward eligible campaign tags and ad click IDs to their destinations. Destination tags win, then saved tags, then request tags; a differing request campaign can become utm_content. Clicks record the resolved tags.

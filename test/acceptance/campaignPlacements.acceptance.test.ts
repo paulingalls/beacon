@@ -91,6 +91,7 @@ test.skipIf(!TEST_DB)('campaign credit splits placements over HTTP', async () =>
     for (const scope of ['', '&platform=web', '&user_id=later']) {
       for (const interval of ['', '&interval=week']) {
         const split = await read(`&utm_campaign=spring${scope}${interval}`);
+        expect(split.filters.utm_campaign).toBe('spring');
         const campaigns = await read(`${scope}${interval}`, 'utm_campaign');
         const rows = interval ? split.periods : [split];
         const originals = interval ? campaigns.periods : [campaigns];
@@ -108,6 +109,16 @@ test.skipIf(!TEST_DB)('campaign credit splits placements over HTTP', async () =>
         }
       }
     }
+    const weeks = await read('&utm_campaign=spring&interval=week');
+    expect(weeks.periods.map((p: { start: string }) => p.start)).toEqual([
+      '2026-12-14T00:00:00.000Z',
+      '2026-12-21T00:00:00.000Z',
+    ]);
+    expect(weeks.periods[1].groups).toEqual([
+      { key: 'podcast', page_views: 1, visitors: 1, conversions: 1, later_conversions: 0 },
+      { key: 'newsletter', page_views: 0, visitors: 0, conversions: 1, later_conversions: 1 },
+      { key: null, page_views: 1, visitors: 1, conversions: 1, later_conversions: 0 },
+    ]);
     expect((await read('&utm_campaign=spring&platform=web&user_id=later')).groups).toEqual([
       {
         key: 'podcast',

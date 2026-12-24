@@ -272,6 +272,8 @@ HTTP status codes: `400` for invalid/missing params, `403` for unauthorized, `42
 
 ---
 
+With optional `utm_campaign`, credit is decided exactly as for unfiltered `group_by=utm_campaign`, then that campaign's row is split by the requested dimension. First credit uses the establishing touch's group value; later credit uses the first later touch of that campaign (on the selected platform, when supplied). Missing group keys, including channel without source, form a null group that can carry credit. Both credit columns sum to the campaign's unfiltered row. Activity, visitors and rate include only matching campaign touches; a visitor may appear in several groups. The rate retains the first-conversion cutoff. Product, user and platform scopes retain their usual semantics. Blank is absent; nonblank values are preserved exactly and echoed in `filters.utm_campaign`. Unknown campaigns return empty groups or periods. Filtered reports omit `unattributed_conversions`, including within periods.
+
 ### Attribution by period
 
 GET /analytics/attribution?group_by=utm_campaign&interval=week&conversion_event=signup accepts day, week or month; conversion_event defaults to signup. MCP accepts the same arguments. GET /analytics/schema exposes attribution_intervals.
@@ -286,6 +288,8 @@ Split results contain group_by, interval, conversion_event, periods, excluded_pa
 
 Periods begin at UTC midnight (Monday for weeks), ordered oldest first. First and later credit use the total report's rule above and belong to the period of conversion, even when the touch is older. A conversion-only period appears with visitors zero. Empty periods are absent. There is no period rate.
 
-Only named page_view/path and screen_view/screen events count toward page views and page visitors. Conversions and short-link clicks do not add page counts. Page visitors use the same resolved persons as credit. Pages without an identity count only in excluded_page_events. A visitor counts once per grouped key per period and under null only when none of their selected pages carries a key. Tagged page_views counts pages carrying the key; null page_views counts all pages of those untagged visitors. Null carries zero conversions and later_conversions; unattributed is reported once per period.
+Only named page_view/path and screen_view/screen events count toward page views and page visitors. Conversions and short-link clicks do not add page counts. Page visitors use the same resolved persons as credit. Pages without an identity count only in excluded_page_events. Without a campaign filter, a visitor counts once per grouped key per period and under null only when none of their selected pages carries a key. Tagged page_views counts pages carrying the key; null page_views counts all pages of those untagged visitors. Without a campaign filter, null carries zero conversions and later_conversions; unattributed is reported once per period.
 
 Period visitors is distinct across all page groups before truncation. Keep the top 100 tagged page groups by visitors descending then key, every credited group, and a populated null group. Credit-only groups follow page groups with visitors zero. Channel uses configured source categories, other for unmapped tagged sources, and null for pages without a source. Page cohorts apply product, platform, user and time filters before grouping; credit filters follow the total contract above. after is inclusive, before exclusive.
+
+With a campaign filter, every matching page contributes to its group, including null pages for people who also have named placements. Period credit still belongs to the conversion period; null page and credit rows merge. Unattributed-only periods are absent.

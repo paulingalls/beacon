@@ -108,3 +108,14 @@ curl --fail -X POST "$BASE/analytics/events" -H "Authorization: Bearer $TRUSTED_
 ```
 
 Both return `202`. After the next flush, normally within five seconds, the report shows `spring-launch` with one conversion.
+
+## Compare placements within one campaign
+
+Use the same `BASE`, `PRODUCT` and `QUERY_TOKEN` variables as above:
+
+```sh
+curl --fail "$BASE/analytics/attribution?product_id=$PRODUCT&after=2026-01-01&before=2027-01-01&group_by=utm_content&utm_campaign=spring-launch" -H "Authorization: Bearer $QUERY_TOKEN"
+curl --fail "$BASE/analytics/attribution?product_id=$PRODUCT&after=2026-01-01&before=2027-01-01&group_by=utm_content&utm_campaign=spring-launch&interval=week" -H "Authorization: Bearer $QUERY_TOKEN"
+```
+
+Each placement has its own row; `null` means the campaign touch had no placement. Visitors can repeat across placements. Clicks and rates count only this campaign's touches. Campaign credit is decided first: first credit uses the placement that established the campaign, and later credit uses the person's first later touch of this campaign. With a platform filter, later credit uses the first later touch on that platform. Summing either conversion column matches the campaign's own row in an unfiltered campaign report, including for each week. Credit belongs to the conversion week, even if the touch is older. These reports omit unattributed conversions.
