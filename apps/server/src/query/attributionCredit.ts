@@ -7,6 +7,7 @@ export function attributionCredit(
   utmKey: string,
   key: PendingQuery<Row[]>,
   conversionEvent: string,
+  campaign?: string,
 ) {
   let scope = sql`TRUE`;
   if (common.productId) scope = sql`${scope} AND product_id = ${common.productId}`;
@@ -27,7 +28,7 @@ export function attributionCredit(
     ), events AS (
       SELECT *, LEAST(timestamp, received_at) AS occurred_at,
         CASE WHEN attribution->>${utmKey} IS NOT NULL THEN ${key} END AS key,
-        CASE WHEN attribution->>${utmKey} IS NOT NULL THEN ${key} END AS credit_key
+        ${campaign === undefined ? sql`CASE WHEN attribution->>${utmKey} IS NOT NULL THEN ${key} END` : sql`attribution->>'utm_campaign'`} AS credit_key
       FROM resolved WHERE ${scope}
     ), first_conversions AS (
       SELECT DISTINCT ON (person) person, timestamp AS converted_at,
@@ -38,7 +39,7 @@ export function attributionCredit(
       SELECT * FROM first_conversions
       WHERE converted_at >= ${common.after} AND converted_at < ${common.before}
     ), touches AS (
-      SELECT e.person, e.key, e.credit_key, e.platform, c.converted_at,
+      SELECT e.person, e.key, e.credit_key, e.platform, e.occurred_at, e.timestamp, e.event_id, c.converted_at,
         row_number() OVER (PARTITION BY e.person 
           ORDER BY e.occurred_at, e.timestamp, e.event_id) AS ordinal
       FROM events e JOIN converters c ON e.person = c.person
@@ -47,17 +48,18 @@ export function attributionCredit(
       SELECT * FROM touches WHERE ordinal = 1
     ), credits AS (
       SELECT person, key, converted_at, 1 AS conversions, 0 AS later_conversions
-      FROM first_touches WHERE ${platform}
+      FROM first_touches WHERE ${platform} AND ${campaign === undefined ? sql`TRUE` : sql`credit_key = ${campaign}`}
       UNION ALL
-      SELECT DISTINCT t.person, t.key, t.converted_at, 0, 1
+      (SELECT DISTINCT ON (t.person, t.credit_key) t.person, t.key, t.converted_at, 0, 1
       FROM touches t JOIN first_touches f USING (person)
-      WHERE t.credit_key <> f.credit_key AND ${common.platform ? sql`t.platform = ${common.platform}` : sql`TRUE`}
+      WHERE t.credit_key <> f.credit_key AND ${campaign === undefined ? sql`TRUE` : sql`t.credit_key = ${campaign}`} AND ${common.platform ? sql`t.platform = ${common.platform}` : sql`TRUE`}
+      ORDER BY t.person, t.credit_key, t.occurred_at, t.timestamp, t.event_id)
     ), unattributed AS (
       SELECT c.* FROM converters c WHERE NOT EXISTS (
         SELECT 1 FROM first_touches f WHERE f.person = c.person
       )
     ), activity AS (
       SELECT * FROM events WHERE timestamp >= ${common.after} AND timestamp < ${common.before}
-      AND ${platform}
+      AND ${platform} AND ${campaign === undefined ? sql`TRUE` : sql`credit_key = ${campaign}`}
     )`;
 }
