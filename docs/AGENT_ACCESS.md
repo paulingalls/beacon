@@ -54,3 +54,5 @@ UTC periods; MCP: call attribution with {"group_by":"utm_campaign","interval":"w
 GET /analytics/schema lists the accepted values in attribution_intervals. See the
 [period contract](./requirements/query-api.md#attribution-by-period) for cohorts, counts,
 ranking and filters.
+
+Attribution conversions credits the first campaign; later_conversions counts different campaigns touched before the first conversion. interval accepts conversion_event (default signup). Rates use distinct visitors, independently of first credit. Identity linking, platform filtering, retained history and period rules are in the [query contract](./requirements/query-api.md#get-analyticsattribution).

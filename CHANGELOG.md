@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.6.0 — 2026-12-24
+
+Breaking behavior for existing callers: attribution conversions now credits only the first campaign before a person's first conversion, including token-only persons; conversion_rate now measures eligible distinct visitors rather than conversions divided by clicks. Global token-account links prevent anonymous/identified double counts. Added later_conversions and unattributed_conversions, conversion credit in day/week/month periods, and interval with conversion_event. Dashboard shows First and Later conversions. Retention pruning can move credit. No migrations.
+
+
 ## 0.5.0 — 2026-12-24
 
 - Visitors by campaign over time: `GET /attribution?interval=day|week|month` splits page visitors into UTC periods, with a `null` group for visitors who came without a campaign. It works with every `group_by`, and `/schema` lists the accepted values in `attribution_intervals`. Without `interval` the report is unchanged. See [the contract](docs/requirements/query-api.md#attribution-by-period).

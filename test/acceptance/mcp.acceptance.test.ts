@@ -170,6 +170,8 @@ test.skipIf(!TEST_DB)('all tools equal seeded GET results with capture enabled',
       }),
     );
     await sql`INSERT INTO beacon_events (product_id,event_type,timestamp,user_id,visitor_token,properties,attribution) VALUES ('mcp-a','page_view','2026-03-01','mcp-a','mcp-visitor','{"path":"/signup"}','{"utm_campaign":"spring"}')`;
+    await sql`INSERT INTO beacon_events(product_id,event_type,timestamp,user_id,attribution)
+      VALUES ('mcp-a','portrait','2026-03-01T00:02:00Z','mcp-a','{"utm_source":"twitter"}')`;
     const common = {
       product_id: products[0],
       after: '2026-03-01T00:00:00Z',
@@ -186,7 +188,7 @@ test.skipIf(!TEST_DB)('all tools equal seeded GET results with capture enabled',
       ['attribution', { ...common, group_by: 'channel' }],
       [
         'attribution',
-        { ...common, group_by: 'utm_source', interval: 'week', conversion_event: 'signup' },
+        { ...common, group_by: 'utm_source', interval: 'week', conversion_event: 'portrait' },
       ],
     ] as const) {
       const result = await client.callTool({ name, arguments: args });
@@ -200,8 +202,14 @@ test.skipIf(!TEST_DB)('all tools equal seeded GET results with capture enabled',
       if (name === 'schema') {
         expect(data.attribution_intervals).toEqual(['day', 'week', 'month']);
       } else if ('interval' in args) {
-        expect(data.conversion_event).toBe('signup');
-        expect(data.periods[0].groups[0].conversions).toBe(1);
+        expect(data.conversion_event).toBe('portrait');
+        expect(
+          data.periods[0].groups.find((g: { key: string }) => g.key === 'google').conversions,
+        ).toBe(1);
+        expect(
+          data.periods[0].groups.find((g: { key: string }) => g.key === 'twitter')
+            .later_conversions,
+        ).toBe(1);
       } else if (name === 'funnel') {
         expect(data.overall_conversion).toBe(1);
       } else {
