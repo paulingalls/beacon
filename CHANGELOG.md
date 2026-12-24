@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.1 — 2026-12-24
+
+- Test preload refuses automatic Postgres startup from temporary checkouts, including symlinks. Set `TEST_DATABASE_URL` to probe an existing database or `BEACON_TEST_DB=off` to run DB-free.
+
+Published package behavior is unchanged. No migrations. Server, SDK and client manifests declare `0.5.1`.
+
 ## 0.5.0 — 2026-12-24
 
 - Visitors by campaign over time: `GET /attribution?interval=day|week|month` splits page visitors into UTC periods, with a `null` group for visitors who came without a campaign. It works with every `group_by`, and `/schema` lists the accepted values in `attribution_intervals`. Without `interval` the report is unchanged. See [the contract](docs/requirements/query-api.md#attribution-by-period).

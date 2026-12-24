@@ -19,7 +19,7 @@
     },
     "apps/server": {
       "name": "@pi-innovations/beacon-server",
-      "version": "0.5.0",
+      "version": "0.5.1",
       "dependencies": {
         "@modelcontextprotocol/sdk": "^1.32.3",
         "@pi-innovations/beacon-sdk": "workspace:*",
@@ -30,7 +30,7 @@
     },
     "packages/beacon": {
       "name": "@pi-innovations/beacon-sdk",
-      "version": "0.5.0",
+      "version": "0.5.1",
       "devDependencies": {
         "hono": "^4.13.13",
       },
@@ -43,7 +43,7 @@
     },
     "packages/beacon-client": {
       "name": "@pi-innovations/beacon-client",
-      "version": "0.5.0",
+      "version": "0.5.1",
     },
   },
   "packages": {
