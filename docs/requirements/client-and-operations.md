@@ -238,7 +238,3 @@ tests) and `ctxWith` (a minimal Hono context). There is no `createTestBeacon` fa
 - **No A/B testing.** Beacon is observational only. No experiment assignment or variant tracking.
 - **No client-side session reconstruction.** Pre-auth visitor trails are best-effort. No sophisticated session stitching.
 - **No mobile install attribution.** SKAdNetwork / Google install referrer integration is out of scope.
-
-Attribution credits the first retained campaign touch before a person's first conversion; later_conversions shows different campaigns touched before that conversion. The visitor-based conversion_rate is independent of first credit. See [the query contract](./query-api.md#get-analyticsattribution).
-
-Sign-up credit is effectively the campaign of the signup visit: a visitor token lasts one visit and Beacon stores no identifier on the device. Account links can connect stored events across products without /identify. RETENTION_DAYS pruning can remove earlier links, touches or conversions and move credit. Middleware landing attribution becomes a stored touch only when identify copies it to an event; a middleware converter who never identifies is unattributed. POST /events views carrying UTM properties become touches immediately.

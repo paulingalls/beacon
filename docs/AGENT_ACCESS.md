@@ -34,7 +34,7 @@ Claude Code then stores the variable reference, not the token. For Cordelia, use
 own server's URL. Each deployment serves every product in its own database; its query token reads all of them. OAuth is not supported.
 
 The six tools are `schema`, `aggregate`, `funnel`, `attribution`, `journeys`, and `short_links`; they return
-the matching GET endpoint JSON. Attribution covers view-event UTM properties and short-link clicks, reporting clicks, distinct visitors and identified conversions.
+the matching GET endpoint JSON. Attribution covers view-event UTM properties and short-link clicks, reporting clicks, distinct visitors, and first and later campaign conversions.
 There is no raw events tool. Parameters follow GET query semantics;
 `window` is an integer in seconds. Endpoint validation errors are tool errors with
 the original message; wrong JSON types can instead produce protocol validation

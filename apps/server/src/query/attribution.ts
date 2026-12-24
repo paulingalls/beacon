@@ -127,13 +127,13 @@ export function createAttributionHandler(sql: Sql, opts: AttributionHandlerOptio
           SELECT key, count(*)::int AS clicks, count(DISTINCT person)::int AS visitors
           FROM activity WHERE key IS NOT NULL GROUP BY key
         ), eligible AS (
-          SELECT a.key, a.person, min(a.timestamp) AS touched_at
+          SELECT a.key, a.person, min(a.occurred_at) AS touched_at
           FROM activity a WHERE a.key IS NOT NULL AND a.person IS NOT NULL
           GROUP BY a.key, a.person
         ), rates AS (
           SELECT e.key, count(*)::int AS converted_visitors
           FROM eligible e JOIN first_conversions c USING (person)
-          WHERE c.converted_at >= e.touched_at AND c.converted_at < ${common.before}
+          WHERE e.touched_at <= c.credit_until AND c.converted_at < ${common.before}
           GROUP BY e.key
         ), credit_counts AS (
           SELECT key, sum(conversions)::int AS conversions,

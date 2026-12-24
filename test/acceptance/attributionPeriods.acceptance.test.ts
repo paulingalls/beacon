@@ -183,9 +183,15 @@ test.skipIf(!TEST_DB)(
       ]);
       for (let i = 0; i < 101; i++) await insert(`rank-${i}`, `rank-${String(i).padStart(3, '0')}`);
       await insert('popular', 'rank-100');
+      // Past the page top 100, and credited only as a later campaign.
+      await insert('rank-7', 'zz-later', '2026-12-21T00:01:00Z');
+      await insert('rank-7', null, '2026-12-21T00:02:00Z', 'signup');
       const ranked = (await read('&interval=week')).body.periods.at(-1);
       expect(ranked.visitors).toBe(104);
-      expect(ranked.groups).toHaveLength(102);
+      expect(ranked.groups).toHaveLength(103);
+      expect(
+        ranked.groups.find((g: { key: string }) => g.key === 'zz-later').later_conversions,
+      ).toBe(1);
       expect(ranked.groups.find((g: { key: string }) => g.key === 'spring').conversions).toBe(1);
       expect(ranked.groups.at(-1)).toEqual({
         key: null,

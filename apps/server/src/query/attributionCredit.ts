@@ -12,6 +12,8 @@ export function attributionCredit(
   if (common.productId) scope = sql`${scope} AND product_id = ${common.productId}`;
   if (common.userId) scope = sql`${scope} AND person = ${`u:${common.userId}`}`;
   const platform = common.platform ? sql`platform = ${common.platform}` : sql`TRUE`;
+  // Views carry the device's clock, server events the server's. Nothing happens after it is
+  // received, so receipt caps a fast clock; the allowance covers batches delivered out of order.
   return sql`
     links AS (
       SELECT DISTINCT ON (visitor_token) visitor_token, user_id
@@ -23,10 +25,12 @@ export function attributionCredit(
         WHEN e.visitor_token IS NOT NULL THEN 't:' || e.visitor_token END AS person
       FROM beacon_events e LEFT JOIN links l USING (visitor_token)
     ), events AS (
-      SELECT *, CASE WHEN attribution->>${utmKey} IS NOT NULL THEN ${key} END AS key
+      SELECT *, LEAST(timestamp, received_at) AS occurred_at,
+        CASE WHEN attribution->>${utmKey} IS NOT NULL THEN ${key} END AS key
       FROM resolved WHERE ${scope}
     ), first_conversions AS (
-      SELECT DISTINCT ON (person) person, timestamp AS converted_at
+      SELECT DISTINCT ON (person) person, timestamp AS converted_at,
+        occurred_at + interval '2 minutes' AS credit_until
       FROM events WHERE event_type = ${conversionEvent} AND person IS NOT NULL
       ORDER BY person, timestamp, event_id
     ), converters AS (
@@ -34,9 +38,10 @@ export function attributionCredit(
       WHERE converted_at >= ${common.after} AND converted_at < ${common.before}
     ), touches AS (
       SELECT e.person, e.key, e.platform, c.converted_at,
-        row_number() OVER (PARTITION BY e.person ORDER BY e.timestamp, e.event_id) AS ordinal
+        row_number() OVER (PARTITION BY e.person 
+          ORDER BY e.occurred_at, e.timestamp, e.event_id) AS ordinal
       FROM events e JOIN converters c ON e.person = c.person
-      WHERE e.key IS NOT NULL AND e.timestamp <= c.converted_at
+      WHERE e.key IS NOT NULL AND e.occurred_at <= c.credit_until
     ), first_touches AS (
       SELECT * FROM touches WHERE ordinal = 1
     ), credits AS (

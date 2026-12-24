@@ -2,8 +2,16 @@
 
 ## 0.6.0 — 2026-12-24
 
-Breaking behavior for existing callers: attribution conversions now credits only the first campaign before a person's first conversion, including token-only persons; conversion_rate now measures eligible distinct visitors rather than conversions divided by clicks. Global token-account links prevent anonymous/identified double counts. Added later_conversions and unattributed_conversions, conversion credit in day/week/month periods, and interval with conversion_event. Dashboard shows First and Later conversions. Retention pruning can move credit. No migrations.
+**`conversions` and `conversion_rate` in `GET /attribution` change meaning for existing callers.**
 
+- `conversions` credits only the first campaign a person ever came through before their first conversion. Before, every campaign they touched counted one. People with no account now count too.
+- `later_conversions` counts converters who came through a campaign after their first one and before converting. `unattributed_conversions` counts converters with no known campaign.
+- `conversion_rate` is the share of a campaign's visitors in the range who went on to convert. Before, it was conversions divided by clicks.
+- An account and its visitor token are one person, even when `/identify` never arrives.
+- Credit tolerates device clocks: a view never counts as later than its receipt, and up to two minutes after the conversion still counts as before it.
+- `interval` accepts `conversion_event` and returns both counts for each period. The dashboard shows First and Later conversions.
+
+See [the contract](docs/requirements/query-api.md#get-analyticsattribution). No migrations. The server, SDK and client manifests all declare version `0.6.0`; SDK and client behavior is unchanged.
 
 ## 0.5.0 — 2026-12-24
 
