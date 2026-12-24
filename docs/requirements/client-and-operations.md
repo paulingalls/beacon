@@ -209,7 +209,13 @@ Require a test Postgres instance (use `docker run postgres` or a test container)
 Integration tests use the shared DB harness in `apps/server/test/` (the server is the only
 DB-cred holder; the published `@pi-innovations/beacon-sdk` ships no test entry point). The
 bunfig preload (`test/setup/ensure-test-db.ts`, repo root only) starts Postgres and sets
-`TEST_DATABASE_URL`; suites gate on it and register the fail-loud coverage guard:
+`TEST_DATABASE_URL` in ordinary checkouts (including worktrees under `~/.xp`). An explicit
+`TEST_DATABASE_URL` is probed first, even with `BEACON_TEST_DB=off`; off without a URL
+stays DB-free. Otherwise the preload refuses startup with an error in temporary
+checkouts: it compares real paths against both `os.tmpdir()` and `/tmp`, matching
+whole path segments, including entry through symlinks. Set `TEST_DATABASE_URL` or
+`BEACON_TEST_DB=off` to proceed there. Sibling path prefixes remain ordinary checkouts.
+Suites gate on the URL and register the fail-loud coverage guard:
 
 ```typescript
 import { registerDbCoverageGuard, TEST_DB } from '../../apps/server/test/dbGuard';
