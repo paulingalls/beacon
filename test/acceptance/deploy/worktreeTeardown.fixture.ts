@@ -232,3 +232,19 @@ export function withFixture(body: (f: ReturnType<typeof fixture>) => void) {
     () => f.close(),
   );
 }
+
+export async function checkedAsync(argv: string[], cwd: string, env: NodeJS.ProcessEnv) {
+  const child = Bun.spawn(argv, { cwd, env, stdout: 'pipe', stderr: 'pipe' });
+  const timer = setTimeout(() => child.kill(), 180_000);
+  try {
+    const [code, stdout, stderr] = await Promise.all([
+      child.exited,
+      new Response(child.stdout).text(),
+      new Response(child.stderr).text(),
+    ]);
+    expect(code, argv.join(' ') + '\n' + stdout + stderr).toBe(0);
+    return stdout;
+  } finally {
+    clearTimeout(timer);
+  }
+}
