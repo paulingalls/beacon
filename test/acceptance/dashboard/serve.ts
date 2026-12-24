@@ -1,5 +1,6 @@
 import { Hono } from 'hono';
 import { createBeacon } from '../../../apps/server/src/createBeacon';
+import { ADMIN_PORT, CUSTOM_PORT, DENY_PORT } from './helpers';
 
 import '../../setup/ensure-test-db';
 import { closeDb, createDb } from '../../../apps/server/src/storage/db';
@@ -14,9 +15,6 @@ if (!TEST_DB) {
   );
   process.exit(1);
 }
-
-const ADMIN_PORT = Number(process.env.ADMIN_PORT ?? 3917);
-const DENY_PORT = Number(process.env.DENY_PORT ?? 3918);
 
 const DAY = 86_400_000;
 const base = Date.now() - 10 * DAY;
@@ -131,7 +129,7 @@ function serve(port: number, isAdmin: boolean, basePath = '/analytics') {
 
 serve(ADMIN_PORT, true);
 serve(DENY_PORT, false);
-serve(3919, true, '/custom/analytics');
+serve(CUSTOM_PORT, true, '/custom/analytics');
 console.log(
   `[dashboard-e2e] admin on :${ADMIN_PORT}, deny on :${DENY_PORT} — seeded ${SEED.length} events`,
 );
