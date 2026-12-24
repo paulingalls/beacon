@@ -58,3 +58,5 @@ ranking and filters.
 Attribution conversions credits the first campaign; later_conversions counts different campaigns touched before the first conversion. interval accepts conversion_event (default signup). Rates use distinct visitors, independently of first credit. Identity linking, platform filtering, retained history and period rules are in the [query contract](./requirements/query-api.md#get-analyticsattribution).
 
 For campaign operators: [Campaign guide](CAMPAIGNS.md).
+
+For placements inside one campaign, GET `/analytics/attribution?group_by=utm_content&utm_campaign=spring-launch`, optionally with `interval=week`. Over MCP call `attribution` with `{"group_by":"utm_content","utm_campaign":"spring-launch","interval":"week"}` and the same date/product scopes. Campaign credit is decided before splitting; null means no placement. First credit uses the establishing touch; later credit uses the first later touch of the campaign on the selected platform. Both columns sum to the campaign row. Activity is campaign-only, visitors may repeat across placements, and unattributed conversions are omitted. Blank campaign means no filter.
