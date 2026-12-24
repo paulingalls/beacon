@@ -46,3 +46,11 @@ GET /short's query-token projection even for admin MCP credentials. See the
 [list contract](./requirements/events-and-shortener.md#get-short--list-short-links)
 for paging and fields. Listed destinations keep their path, and anyone holding the query token
 can open a listed link and see its full destination, so never put a credential in one.
+
+### Attribution by period
+
+GET /analytics/attribution?group_by=utm_campaign&interval=week splits page visitors into
+UTC periods; MCP: call attribution with {"group_by":"utm_campaign","interval":"week"}.
+GET /analytics/schema lists the accepted values in attribution_intervals. See the
+[period contract](./requirements/query-api.md#attribution-by-period) for cohorts, counts,
+ranking and filters.

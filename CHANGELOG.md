@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.5.0 — 2026-12-24
+
+- Visitors by campaign over time: `GET /attribution?interval=day|week|month` splits page visitors into UTC periods, with a `null` group for visitors who came without a campaign. It works with every `group_by`, and `/schema` lists the accepted values in `attribution_intervals`. Without `interval` the report is unchanged. See [the contract](docs/requirements/query-api.md#attribution-by-period).
+- The MCP `attribution` tool accepts `interval`.
+
+No migrations. The SDK, client, and server manifests all declare version `0.5.0`; SDK and client behavior is unchanged.
+
 ## 0.4.1 — 2026-12-23
 
 - Client hidden-page flushes use keepalive for bodies of at most 20,000 characters, preserving cross-origin visits when the page closes immediately afterward. Larger bodies use ordinary fetch.

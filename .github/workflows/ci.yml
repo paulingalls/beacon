@@ -98,7 +98,8 @@ jobs:
           path: ~/.cache/ms-playwright
           key: chromium-${{ runner.os }}-${{ runner.arch }}-${{ steps.pw-version.outputs.version }}
       - &pw-install
-        run: bunx playwright install --with-deps chromium
+        # No --with-deps: the runner image ships Chromium's libraries, and apt mirrors have hung here.
+        run: bunx playwright install chromium
       - run: bun test --path-ignore-patterns=test/acceptance/deploy/container.test.ts
 
   e2e:

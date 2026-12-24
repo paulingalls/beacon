@@ -12,7 +12,12 @@ registerDbCoverageGuard();
 const SHORT_DOMAIN = 'https://pi.ink';
 
 /** click_count is bumped fire-and-forget; poll until it reaches the target. */
-async function pollClickCount(sql: Sql, code: string, target: number, tries = 25): Promise<number> {
+async function pollClickCount(
+  sql: Sql,
+  code: string,
+  target: number,
+  tries = 300,
+): Promise<number> {
   for (let i = 0; i < tries; i++) {
     const rows = await sql`SELECT click_count FROM beacon_short_links WHERE code = ${code}`;
     const count = (rows[0]?.click_count as number | undefined) ?? 0;

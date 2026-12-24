@@ -7,6 +7,10 @@ import {
   parseCommonParams,
   QueryParamError,
 } from '../api/params';
+import { attributionPeriods } from './attributionPeriods';
+
+export const ATTRIBUTION_INTERVALS = ['day', 'week', 'month'] as const;
+export type AttributionInterval = (typeof ATTRIBUTION_INTERVALS)[number];
 
 const DEFAULT_GROUP_BY = 'utm_source';
 const DEFAULT_CONVERSION_EVENT = 'signup';
@@ -78,8 +82,23 @@ export function createAttributionHandler(sql: Sql, opts: AttributionHandlerOptio
     let common: CommonQueryParams;
     let groupBy: GroupBy;
     let conversionEvent: string;
+    let interval: AttributionInterval | undefined;
     try {
       common = parseCommonParams(c);
+      const rawInterval = c.req.query('interval')?.trim();
+      if (rawInterval) {
+        if (!(ATTRIBUTION_INTERVALS as readonly string[]).includes(rawInterval))
+          throw new QueryParamError(
+            'interval',
+            `'interval' must be one of: ${ATTRIBUTION_INTERVALS.join(', ')}`,
+          );
+        interval = rawInterval as AttributionInterval;
+        if (c.req.query('conversion_event')?.trim())
+          throw new QueryParamError(
+            'conversion_event',
+            'conversion_event cannot be combined with interval',
+          );
+      }
       groupBy = parseGroupBy(c.req.query('group_by'));
       conversionEvent = parseConversionEvent(c.req.query('conversion_event'));
     } catch (err) {
@@ -97,6 +116,10 @@ export function createAttributionHandler(sql: Sql, opts: AttributionHandlerOptio
       groupBy === 'channel' ? channelCaseExpr(sql, channelMapping) : sql`attribution->>${utmKey}`;
 
     try {
+      if (interval) {
+        const result = await attributionPeriods(sql, common, utmKey, groupKeyExpr, interval);
+        return c.json({ group_by: groupBy, interval, ...result, filters: buildFilters(common) });
+      }
       // The conversion cohort: distinct users who fired the conversion_event
       // within the product + time scope. Platform/user_id click filters are NOT
       // applied here — a user attributed by a click counts as a conversion if
