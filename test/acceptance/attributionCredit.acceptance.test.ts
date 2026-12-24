@@ -252,12 +252,27 @@ describe.skipIf(!TEST_DB)('attribution credit over HTTP', () => {
       { token: 'edge', tag: 'D', at: '2026-12-02T10:02:00Z' },
       { token: 'edge', tag: 'E', at: '2026-12-02T10:02:00.001Z' },
       { token: 'edge', type: 'signup', at: '2026-12-02T10:00:00Z' },
+      // A conversion stamped by the fast device is capped too, so it cannot claim a later visit.
+      {
+        token: 'client',
+        type: 'signup',
+        at: '2026-12-02T10:10:00Z',
+        received: '2026-12-02T10:00:20Z',
+      },
+      { token: 'client', tag: 'F', at: '2026-12-02T10:05:00Z' },
     );
     const body = await read('clock');
-    expect(credit(body)).toEqual({ A: [1, 0], B: [1, 0], C: [0, 1], D: [1, 0], E: [0, 0] });
-    expect(body.unattributed_conversions).toBe(0);
+    expect(credit(body)).toEqual({
+      A: [1, 0],
+      B: [1, 0],
+      C: [0, 1],
+      D: [1, 0],
+      E: [0, 0],
+      F: [0, 0],
+    });
+    expect(body.unattributed_conversions).toBe(1);
     const rates = body.groups.map((g: Group) => [g.key, g.conversion_rate]);
-    expect(Object.fromEntries(rates)).toEqual({ A: 1, B: 1, C: 1, D: 1, E: 0 });
+    expect(Object.fromEntries(rates)).toEqual({ A: 1, B: 1, C: 1, D: 1, E: 0, F: 0 });
   });
 
   test('only first-ever conversions inside the range count, and every one counts once', async () => {
