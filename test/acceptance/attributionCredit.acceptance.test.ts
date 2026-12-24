@@ -14,6 +14,7 @@ test.skipIf(!TEST_DB)('token-only converters receive first campaign credit over 
     productId: product,
     postgres: { connectionString: TEST_DB as string },
     queryToken: 'query',
+    trustedIngestToken: 'trusted',
     channelMapping: { paid: ['google', 'bing'], social: ['twitter'] },
     flushInterval: 60000,
   });
@@ -215,6 +216,38 @@ test.skipIf(!TEST_DB)('token-only converters receive first campaign credit over 
     ).toEqual([
       ['paid', 1, 0],
       ['social', 0, 1],
+    ]);
+    const ingest = await fetch(`http://localhost:${server.port}${beacon.basePath}/events`, {
+      method: 'POST',
+      headers: { Authorization: 'Bearer trusted', 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        visitor_token: 'without-identify',
+        events: [
+          {
+            event_type: 'page_view',
+            timestamp: '2026-12-01',
+            properties: { utm_campaign: 'no-identify' },
+          },
+          { event_type: 'signup', timestamp: '2026-12-02', user_id: 'no-identify-account' },
+          {
+            event_type: 'page_view',
+            timestamp: '2026-12-03',
+            properties: { utm_campaign: 'no-identify' },
+          },
+        ],
+      }),
+    });
+    expect(ingest.status).toBe(202);
+    await beacon.flush();
+    expect((await read('&user_id=no-identify-account')).groups).toEqual([
+      {
+        key: 'no-identify',
+        clicks: 2,
+        visitors: 1,
+        conversions: 1,
+        later_conversions: 0,
+        conversion_rate: 1,
+      },
     ]);
   } finally {
     server.stop(true);
