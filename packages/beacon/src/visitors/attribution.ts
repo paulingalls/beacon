@@ -1,7 +1,7 @@
 import type { Attribution } from '../types';
 
 /** UTM tags and ad-platform click IDs kept verbatim (REQUIREMENTS.md §3.1). */
-const KNOWN_PARAMS = [
+export const KNOWN_PARAMS = [
   'utm_source',
   'utm_medium',
   'utm_campaign',

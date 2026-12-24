@@ -1,4 +1,3 @@
-import { extractAttribution } from '@pi-innovations/beacon-sdk';
 import { resolveEventFields } from '@pi-innovations/beacon-sdk/hono';
 import type { Context, Handler } from 'hono';
 import type { Sql } from 'postgres';
@@ -7,6 +6,7 @@ import type { BeaconConfig } from '../types';
 import type { IpPolicy } from '../visitors/ipSalt';
 import { scrubReferrerContext } from '../visitors/referrer';
 import type { ShortLinkCache } from './cache';
+import { resolveDestination } from './destination';
 import { incrementClickCount, type ShortLinkRecord } from './store';
 
 /** Minimal "link not found" body for an unknown or expired code (REQUIREMENTS.md §7.2). */
@@ -55,20 +55,19 @@ export function createRedirectHandler(opts: RedirectOptions): Handler {
     // Non-blocking side effects: the counter UPDATE swallows its own errors, and
     // the event is buffered for async flush — neither delays the redirect.
     void incrementClickCount(opts.sql, code);
-    logClick(c, opts, record);
+    const resolved = resolveDestination(record.destination, record.campaign, c.req.url);
+    logClick(c, opts, record, resolved);
 
-    return c.redirect(record.destination, 302);
+    return c.redirect(resolved.location, 302);
   };
 }
 
-/**
- * Push a short_link_click event for a resolved link. product_id comes from the
- * link record (a short link may belong to any product), and the link's campaign
- * is merged OVER the request URL's attribution params so campaign data wins on a
- * key collision (REQUIREMENTS.md §3.3). A throwing getUserId yields a null
- * user_id rather than propagating (§1.3, mirroring track()).
- */
-function logClick(c: Context, opts: RedirectOptions, record: ShortLinkRecord): void {
+function logClick(
+  c: Context,
+  opts: RedirectOptions,
+  record: ShortLinkRecord,
+  resolved: ReturnType<typeof resolveDestination>,
+): void {
   const { userId, visitorToken, platform, context } = resolveEventFields(c, {
     getUserId: opts.getUserId,
     hashIPs: opts.ipPolicy ? false : opts.hashIPs,
@@ -76,7 +75,6 @@ function logClick(c: Context, opts: RedirectOptions, record: ShortLinkRecord): v
     label: 'redirect',
   });
   if (opts.ipPolicy) context.ip = opts.ipPolicy.storage(context.ip as string | undefined);
-  const attribution = { ...(extractAttribution(c.req.url) ?? {}), ...record.campaign };
 
   opts.buffer.push({
     productId: record.product_id,
@@ -85,8 +83,11 @@ function logClick(c: Context, opts: RedirectOptions, record: ShortLinkRecord): v
     userId,
     visitorToken,
     platform,
-    properties: { code: record.code },
+    properties: {
+      code: record.code,
+      ...(resolved.requestedCampaign ? { requested_campaign: resolved.requestedCampaign } : {}),
+    },
     context: scrubReferrerContext(context, opts.referrerMode),
-    attribution,
+    attribution: resolved.attribution,
   });
 }

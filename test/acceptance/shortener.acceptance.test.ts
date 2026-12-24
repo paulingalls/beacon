@@ -94,7 +94,9 @@ describe.skipIf(!TEST_DB)('shortener acceptance — real HTTP traffic', () => {
 
     const redirect = await getCode(`${link.code}?utm_source=fromurl&utm_medium=email`);
     expect(redirect.status).toBe(302);
-    expect(redirect.headers.get('location')).toBe(destination);
+    expect(redirect.headers.get('location')).toBe(
+      `${destination}?utm_source=twitter&utm_medium=email`,
+    );
 
     await beacon.flush();
     const rows = await clickRow(link.code);
@@ -183,7 +185,9 @@ describe.skipIf(!TEST_DB)('shortener acceptance — real HTTP traffic', () => {
             { headers: { referer: input }, redirect: 'manual' },
           );
           expect(res.status).toBe(302);
-          expect(res.headers.get('location')).toBe('https://product.example/landing');
+          expect(res.headers.get('location')).toBe(
+            'https://product.example/landing?utm_source=campaign&gclid=click',
+          );
           await instance.flush();
           const rows = await sql<
             { context: Record<string, unknown>; attribution: unknown }[]

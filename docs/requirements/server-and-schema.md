@@ -140,7 +140,7 @@ On visitor association (§2.4), the attribution data is written to the `attribut
 
 ### 3.3 Short Link Attribution
 
-When a request comes through the URL shortener (§7), the campaign metadata stored on the short link record is merged into the attribution data, with the short link's campaign data taking precedence over any URL params.
+See the [short-link campaign contract](events-and-shortener.md#campaign-forwarding).
 
 ---
 

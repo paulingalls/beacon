@@ -149,6 +149,7 @@ describe('single-writer boundary — published SDK graph is postgres-free', () =
         'createIdentifyRelay',
         'createIngestRelay',
         'extractAttribution',
+        'KNOWN_PARAMS',
         'firstLocale',
         'hashIp',
         'parseAppContext',

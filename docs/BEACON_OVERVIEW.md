@@ -169,11 +169,11 @@ A companion service running on the same Postgres instance, providing branded sho
 - Table mapping short codes to destination URLs with campaign metadata baked in
 - Hono route performs lookup and issues a 302 redirect
 - Every redirect is logged as an analytics event before the user reaches the destination
-- Attribution context (campaign, source, medium) is stored on the short link record, not in URL parameters on the destination
+- Attribution context is saved on the short link and forwarded in destination URL parameters. Beacon keeps nothing on the device, so the URL is the only carrier to the landing page.
 
 ### Benefits
 
-- Clean destination URLs — no long UTM strings that platforms can strip or mangle
+- Short shared URLs hide campaign tags until redirect; destination tags are preserved.
 - Full click attribution captured before the user hits the product landing page
 - Single short domain across all products, giving PI Innovations a branded touchpoint
 - Short link click events join directly with downstream signup and usage events in the same Postgres instance

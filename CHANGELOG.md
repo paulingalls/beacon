@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.7.0 — 2026-12-24
+
+- Existing short links now forward eligible campaign tags and ad click IDs to their destinations. Destination tags win, then saved tags, then request tags; a differing request campaign can become utm_content. Clicks record the resolved tags.
+- Creation rejects saved UTM tags that contradict the destination.
+- SDK exports the additive `KNOWN_PARAMS` constant.
+- Add the [campaign guide](docs/CAMPAIGNS.md). Server, SDK and client declare 0.7.0; no migrations.
+
 ## 0.6.0 — 2026-12-24
 
 **`conversions` and `conversion_rate` in `GET /attribution` change meaning for existing callers.**
