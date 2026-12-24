@@ -7,6 +7,7 @@ import {
   parseCommonParams,
   QueryParamError,
 } from '../api/params';
+import { attributionPerson } from './attributionCredit';
 import { attributionPeriods } from './attributionPeriods';
 
 export const ATTRIBUTION_INTERVALS = ['day', 'week', 'month'] as const;
@@ -154,7 +155,7 @@ export function createAttributionHandler(sql: Sql, opts: AttributionHandlerOptio
       let groups = sql`
         SELECT ${groupKeyExpr} AS key,
                COUNT(*) AS clicks,
-               COUNT(DISTINCT COALESCE(user_id, visitor_token)) AS visitors,
+               COUNT(DISTINCT ${attributionPerson(sql)}) AS visitors,
                COUNT(DISTINCT user_id) FILTER (
                  WHERE user_id IN (SELECT user_id FROM converters)
                ) AS conversions

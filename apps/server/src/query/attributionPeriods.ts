@@ -1,6 +1,7 @@
 import type { PendingQuery, Row, Sql } from 'postgres';
 import type { CommonQueryParams } from '../api/params';
 import type { AttributionInterval } from './attribution';
+import { attributionPerson } from './attributionCredit';
 import { reportedPage } from './page';
 
 export async function attributionPeriods(
@@ -18,7 +19,7 @@ export async function attributionPeriods(
   const rows = await sql`
     WITH pages AS (
       SELECT date_trunc(${interval}, timestamp AT TIME ZONE 'UTC') AS period,
-        COALESCE(user_id, visitor_token) AS identity, ${key} AS key
+        ${attributionPerson(sql)} AS identity, ${key} AS key
       FROM beacon_events WHERE ${scope} AND ${reportedPage(sql)} IS NOT NULL
     ), identified AS (
       SELECT *, bool_or(key IS NOT NULL) OVER (PARTITION BY period, identity) AS tagged
