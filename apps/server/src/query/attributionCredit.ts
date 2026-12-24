@@ -26,7 +26,8 @@ export function attributionCredit(
       FROM beacon_events e LEFT JOIN links l USING (visitor_token)
     ), events AS (
       SELECT *, LEAST(timestamp, received_at) AS occurred_at,
-        CASE WHEN attribution->>${utmKey} IS NOT NULL THEN ${key} END AS key
+        CASE WHEN attribution->>${utmKey} IS NOT NULL THEN ${key} END AS key,
+        CASE WHEN attribution->>${utmKey} IS NOT NULL THEN ${key} END AS credit_key
       FROM resolved WHERE ${scope}
     ), first_conversions AS (
       SELECT DISTINCT ON (person) person, timestamp AS converted_at,
@@ -37,11 +38,11 @@ export function attributionCredit(
       SELECT * FROM first_conversions
       WHERE converted_at >= ${common.after} AND converted_at < ${common.before}
     ), touches AS (
-      SELECT e.person, e.key, e.platform, c.converted_at,
+      SELECT e.person, e.key, e.credit_key, e.platform, c.converted_at,
         row_number() OVER (PARTITION BY e.person 
           ORDER BY e.occurred_at, e.timestamp, e.event_id) AS ordinal
       FROM events e JOIN converters c ON e.person = c.person
-      WHERE e.key IS NOT NULL AND e.occurred_at <= c.credit_until
+      WHERE e.credit_key IS NOT NULL AND e.occurred_at <= c.credit_until
     ), first_touches AS (
       SELECT * FROM touches WHERE ordinal = 1
     ), credits AS (
@@ -50,7 +51,7 @@ export function attributionCredit(
       UNION ALL
       SELECT DISTINCT t.person, t.key, t.converted_at, 0, 1
       FROM touches t JOIN first_touches f USING (person)
-      WHERE t.key <> f.key AND ${common.platform ? sql`t.platform = ${common.platform}` : sql`TRUE`}
+      WHERE t.credit_key <> f.credit_key AND ${common.platform ? sql`t.platform = ${common.platform}` : sql`TRUE`}
     ), unattributed AS (
       SELECT c.* FROM converters c WHERE NOT EXISTS (
         SELECT 1 FROM first_touches f WHERE f.person = c.person
