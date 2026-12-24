@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.2 — 2026-12-24
+
+Linked worktree setup persists a unique Compose project, dynamic Postgres publishing and separate browser ports in .env. Tests discover the published database endpoint each run and fail on worktree bootstrap errors. Teardown uses that same project.
+
+Published package behavior is unchanged. No migrations. Server, SDK and client manifests declare `0.5.2`.
+
 ## 0.5.1 — 2026-12-24
 
 - Test preload refuses automatic Postgres startup from temporary checkouts, including symlinks. Set `TEST_DATABASE_URL` to probe an existing database or `BEACON_TEST_DB=off` to run DB-free.
