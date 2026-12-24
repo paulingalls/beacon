@@ -116,9 +116,24 @@ describe.skipIf(!TEST_DB)('attribution credit over HTTP', () => {
         product_id: `${PREFIX}ingest`,
         visitor_token: 'without-identify',
         events: [
-          { event_type: 'page_view', timestamp: '2026-12-01', properties: { utm_campaign: 'A' } },
+          {
+            event_type: 'page_view',
+            timestamp: '2026-12-01',
+            properties: { path: '/', utm_campaign: 'A' },
+          },
           { event_type: 'signup', timestamp: '2026-12-02', user_id: 'no-identify' },
-          { event_type: 'page_view', timestamp: '2026-12-03', properties: { utm_campaign: 'A' } },
+          // Signed in on the same token: counted by account, the views around it by token.
+          {
+            event_type: 'page_view',
+            timestamp: '2026-12-02T01:00:00Z',
+            user_id: 'no-identify',
+            properties: { path: '/', utm_campaign: 'A' },
+          },
+          {
+            event_type: 'page_view',
+            timestamp: '2026-12-03',
+            properties: { path: '/', utm_campaign: 'A' },
+          },
         ],
       }),
     });
@@ -127,13 +142,15 @@ describe.skipIf(!TEST_DB)('attribution credit over HTTP', () => {
     expect((await read('ingest')).groups).toEqual([
       {
         key: 'A',
-        clicks: 2,
+        clicks: 3,
         visitors: 1,
         conversions: 1,
         later_conversions: 0,
         conversion_rate: 1,
       },
     ]);
+    const week = (await read('ingest', '&interval=week')).periods[0];
+    expect([week.visitors, week.groups[0].visitors]).toEqual([1, 1]);
   });
 
   test('a shared token credits only its earliest-linked account', async () => {
@@ -143,21 +160,23 @@ describe.skipIf(!TEST_DB)('attribution credit over HTTP', () => {
       { token: 'shared', user: 'z-earliest', type: 'link', at: '2026-11-02' },
       { token: 'shared', user: 'a-second', type: 'link', at: '2026-11-03' },
       { user: 'z-earliest', type: 'signup', at: '2026-12-04' },
-      { user: 'a-second', type: 'signup', at: '2026-12-05' },
+      // Signs up on the shared token, yet stays its own account.
+      { token: 'shared', user: 'a-second', type: 'signup', at: '2026-12-05' },
       { token: 'tied', tag: 'B', at: '2026-11-01' },
-      {
-        token: 'tied',
-        user: 'z-low-id',
-        type: 'link',
-        at: '2026-11-02',
-        id: '00000000-0000-4000-8000-000000000001',
-      },
+      // Stored before the lower id, so only the event_id tiebreak picks z-low-id.
       {
         token: 'tied',
         user: 'a-high-id',
         type: 'link',
         at: '2026-11-02',
         id: '00000000-0000-4000-8000-000000000002',
+      },
+      {
+        token: 'tied',
+        user: 'z-low-id',
+        type: 'link',
+        at: '2026-11-02',
+        id: '00000000-0000-4000-8000-000000000001',
       },
       { user: 'z-low-id', type: 'signup', at: '2026-12-04' },
       { user: 'a-high-id', type: 'signup', at: '2026-12-04' },
@@ -344,9 +363,10 @@ describe.skipIf(!TEST_DB)('attribution credit over HTTP', () => {
     const id = (n: number) => `00000000-0000-4000-9000-00000000000${n}`;
     await insert(
       'channel',
-      { user: 'u', source: 'google', at, id: id(1) },
-      { user: 'u', source: 'bing', at, id: id(2) },
+      // Stored in reverse id order, so only the event_id tiebreak puts google first.
       { user: 'u', source: 'twitter', type: 'signup', at, id: id(3) },
+      { user: 'u', source: 'bing', at, id: id(2) },
+      { user: 'u', source: 'google', at, id: id(1) },
     );
     expect(credit(await read('channel', '&group_by=channel'))).toEqual({
       paid: [1, 0],
