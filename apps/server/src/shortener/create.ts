@@ -4,6 +4,7 @@ import type { Sql } from 'postgres';
 import { errorResponse } from '../api/errors';
 import { applyRateLimit, RateLimiter } from '../api/rateLimit';
 import type { IpPolicy } from '../visitors/ipSalt';
+import { ShortLinkCampaignConflictError } from './destination';
 import { createShortLink, isHttpUrl } from './store';
 
 /** Default create limit: 100 link creations per hour per admin (REQUIREMENTS.md §7.2). */
@@ -153,6 +154,8 @@ export function createCreateHandler(opts: CreateOptions): Handler {
       });
       return c.json(link, 201);
     } catch (err) {
+      if (err instanceof ShortLinkCampaignConflictError)
+        return errorResponse(c, 'INVALID_PARAMETER', err.message, 'campaign');
       console.warn(`[beacon] create: createShortLink failed: ${String(err)}`);
       return errorResponse(c, 'INTERNAL_ERROR', 'failed to create short link');
     }

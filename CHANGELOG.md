@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.7.0 — 2026-12-24
+
+- Existing short links now forward eligible campaign tags and ad click IDs to their destinations. Destination tags win, then saved tags, then request tags; a differing request campaign can become utm_content. Clicks record the resolved tags.
+- Creation rejects saved UTM tags that contradict the destination.
+- SDK exports the additive `KNOWN_PARAMS` constant.
+- Add the [campaign guide](docs/CAMPAIGNS.md). Server, SDK and client declare 0.7.0; no migrations.
+
 ## 0.6.1 — 2026-12-24
 
 Linked worktree setup persists a unique Compose project, dynamic Postgres publishing and separate browser ports in .env. Tests discover the published database endpoint each run and fail on worktree bootstrap errors. Teardown uses that same project.

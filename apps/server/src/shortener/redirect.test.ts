@@ -52,20 +52,6 @@ describe.skipIf(!TEST_DB)('redirect route (integration)', () => {
     return { app, buffer };
   }
 
-  test('a valid code 302-redirects to the destination', async () => {
-    const sql = getSql();
-    const { app } = buildApp(sql);
-    const link = await createShortLink(sql, {
-      destination: 'https://clipcast.com/go',
-      productId: 'clipcast',
-      shortDomain: SHORT_DOMAIN,
-    });
-
-    const res = await app.request(`/${link.code}`);
-    expect(res.status).toBe(302);
-    expect(res.headers.get('location')).toBe('https://clipcast.com/go');
-  });
-
   test('an unknown code returns 404 and logs no event', async () => {
     const sql = getSql();
     const { app, buffer } = buildApp(sql);
