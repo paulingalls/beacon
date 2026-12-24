@@ -19,6 +19,29 @@ async function checkout(root: string, settings: Record<string, string> = {}, sym
   const home = mkdtempSync(join(homedir(), 'beacon-preload-'));
   const directory = mkdtempSync(join(root, 'beacon-preload-'));
   try {
+    if (settings.LINKED) {
+      const primary = join(home, 'primary');
+      mkdirSync(primary);
+      for (const args of [
+        ['init', primary],
+        [
+          '-C',
+          primary,
+          '-c',
+          'user.name=Test',
+          '-c',
+          'user.email=test@example.com',
+          'commit',
+          '--allow-empty',
+          '-m',
+          'fixture',
+        ],
+        ['-C', primary, 'worktree', 'add', '--detach', directory],
+      ]) {
+        const result = Bun.spawnSync(['git', ...args]);
+        if (result.exitCode) throw new Error(result.stderr.toString());
+      }
+    }
     mkdirSync(join(directory, 'test/setup'), { recursive: true });
     copyFileSync(
       join(source, 'test/setup/ensure-test-db.ts'),
@@ -32,9 +55,13 @@ async function checkout(root: string, settings: Record<string, string> = {}, sym
       test('starts', () => { expect(true).toBe(true); console.log('DATABASE=' + process.env.TEST_DATABASE_URL); });`,
     );
     const marker = join(home, 'docker-called');
-    writeFileSync(join(home, 'docker'), '#!/bin/sh\nprintf "%s\\n" "$@" > "$DOCKER_MARKER"\n', {
-      mode: 0o755,
-    });
+    writeFileSync(
+      join(home, 'docker'),
+      '#!/bin/sh\nif [ "$DOCKER_FAIL" = yes ]; then exit 1; fi\nif [ "$2" = port ]; then echo "[::]:${DISCOVERED_PORT:-45678}"; exit 0; fi\nprintf "%s\\n" "$@" >> "$DOCKER_MARKER"\n',
+      {
+        mode: 0o755,
+      },
+    );
     const env = { ...process.env };
     delete env.TEST_DATABASE_URL;
     delete env.BEACON_TEST_DB;
@@ -101,6 +128,18 @@ describe('preload through bun test', () => {
       expect(result.docker).toBe('');
     });
   }
+  test('linked checkout publishes the port Docker chose', async () => {
+    const result = await checkout(homedir(), { LINKED: 'yes', DISCOVERED_PORT: '45679' });
+    expect(result.code).toBe(0);
+    expect(result.output).toContain('localhost:45679/beacon');
+  });
+  for (const settings of [{ DOCKER_FAIL: 'yes' }, { DISCOVERED_PORT: 'invalid' }]) {
+    test('linked checkout refuses failed bootstrap ' + JSON.stringify(settings), async () => {
+      const result = await checkout(homedir(), { LINKED: 'yes', ...settings });
+      expect(result.code).not.toBe(0);
+      expect(result.output).not.toContain('DATABASE=postgres');
+    });
+  }
   test('ordinary checkout and temporary-prefix sibling bootstrap', async () => {
     const root = mkdtempSync(join(homedir(), 'beacon-roots-'));
     try {
@@ -112,7 +151,7 @@ describe('preload through bun test', () => {
         const result = await checkout(location, { TMPDIR: temporary });
         expect(result.code).toBe(0);
         expect(result.docker).toBe('compose\nup\n-d\n--wait\n--wait-timeout\n60\n');
-        expect(result.output).toContain('DATABASE=postgres://beacon:beacon@localhost:5547/beacon');
+        expect(result.output).toContain('DATABASE=postgres://beacon:beacon@localhost:45678/beacon');
       }
     } finally {
       rmSync(root, { recursive: true, force: true });

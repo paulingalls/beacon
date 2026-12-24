@@ -18,9 +18,6 @@
 //                                       near-instant when the container is already
 //                                       healthy) and point TEST_DATABASE_URL at the
 //                                       compose Postgres.
-//   - docker missing / compose fails -> warn and leave TEST_DATABASE_URL unset, so
-//                                       the integration suites skip gracefully
-//                                       exactly as they did before.
 //
 // The preload does NOT migrate: each integration suite already drops + runs
 // migrations in its own beforeAll (see apps/server/test/helpers.ts). We only
@@ -106,39 +103,40 @@ async function ensureTestDb(): Promise<void> {
   }
   if (action.kind === 'skip') return; // pre-commit fast path
 
-  // The compose host port defaults to 5544 (overridable via BEACON_PG_PORT),
-  // matching docker-compose.yml; the credentials/db are fixed by that file.
-  // `||` not `??`: an empty BEACON_PG_PORT must fall back to 5544, matching
-  // docker-compose's `${BEACON_PG_PORT:-5544}` (which also treats '' as unset).
-  const port = process.env.BEACON_PG_PORT || '5544';
-  const url = `postgres://beacon:beacon@localhost:${port}/beacon`;
-
+  const git = (arg: string) =>
+    Bun.spawnSync(['git', 'rev-parse', ...arg.split(' ')], { cwd: REPO_ROOT })
+      .stdout.toString()
+      .trim();
+  const linked = git('--absolute-git-dir') !== git('--path-format=absolute --git-common-dir');
+  let port: number;
   try {
-    // --wait-timeout bounds the wait: a wedged/never-healthy container fails
-    // fast (warn + skip) instead of hanging `bun test` indefinitely. 60s clears
-    // the healthcheck's ~30s worst case (2s interval x 15 retries) with headroom.
-    const proc = Bun.spawn(['docker', 'compose', 'up', '-d', '--wait', '--wait-timeout', '60'], {
-      cwd: REPO_ROOT,
-      stdout: 'pipe',
-      stderr: 'pipe',
-    });
-    const code = await proc.exited;
-    if (code !== 0) {
-      const stderr = (await new Response(proc.stderr).text()).trim();
-      console.warn(
-        `[test-db] 'docker compose up -d --wait --wait-timeout 60' exited ${code}; integration suites will skip.` +
-          (stderr ? `\n${stderr}` : ''),
-      );
-      return;
+    const run = async (args: string[]) => {
+      const proc = Bun.spawn(['docker', 'compose', ...args], {
+        cwd: REPO_ROOT,
+        stdout: 'pipe',
+        stderr: 'pipe',
+      });
+      const [code, stdout, stderr] = await Promise.all([
+        proc.exited,
+        new Response(proc.stdout).text(),
+        new Response(proc.stderr).text(),
+      ]);
+      if (code !== 0) throw new Error(stderr || 'docker compose failed');
+      return stdout.trim();
+    };
+    await run(['up', '-d', '--wait', '--wait-timeout', '60']);
+    const endpoint = await run(['port', 'postgres', '5432']);
+    const value = endpoint.split(':').at(-1) ?? '';
+    port = Number(value);
+    if (!/^\d+$/.test(value) || port < 1 || port > 65535) {
+      throw new Error('Invalid Postgres published endpoint: ' + endpoint);
     }
   } catch (err) {
-    // docker binary absent or not runnable — fall back to skip-gracefully.
-    console.warn(
-      `[test-db] could not start docker Postgres (${String(err)}); integration suites will skip.`,
-    );
+    if (linked) throw err;
+    console.warn('[test-db] could not start docker Postgres: ' + String(err));
     return;
   }
-
+  const url = `postgres://beacon:beacon@localhost:${port}/beacon`;
   process.env.TEST_DATABASE_URL = url;
   console.log(`[test-db] Postgres ready — TEST_DATABASE_URL=${redactUrl(url)}`);
 }

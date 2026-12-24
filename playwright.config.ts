@@ -1,7 +1,6 @@
 import { defineConfig, devices } from '@playwright/test';
 
-const ADMIN_PORT = 3917;
-const DENY_PORT = 3918;
+import { ADMIN_PORT, CUSTOM_PORT, DASH, DENY_PORT } from './test/acceptance/dashboard/helpers';
 
 export default defineConfig({
   testDir: './test/acceptance/dashboard',
@@ -17,9 +16,13 @@ export default defineConfig({
   projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
   webServer: {
     command: 'bun test/acceptance/dashboard/serve.ts',
-    url: `http://127.0.0.1:${ADMIN_PORT}/analytics/dashboard`,
+    url: DASH,
     reuseExistingServer: false,
     timeout: 120_000,
-    env: { ADMIN_PORT: String(ADMIN_PORT), DENY_PORT: String(DENY_PORT) },
+    env: {
+      ADMIN_PORT: String(ADMIN_PORT),
+      DENY_PORT: String(DENY_PORT),
+      CUSTOM_PORT: String(CUSTOM_PORT),
+    },
   },
 });

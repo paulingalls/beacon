@@ -7,6 +7,12 @@
 - SDK exports the additive `KNOWN_PARAMS` constant.
 - Add the [campaign guide](docs/CAMPAIGNS.md). Server, SDK and client declare 0.7.0; no migrations.
 
+## 0.6.1 — 2026-12-24
+
+Linked worktree setup persists a unique Compose project, dynamic Postgres publishing and separate browser ports in .env. Tests discover the published database endpoint each run and fail on worktree bootstrap errors. Teardown uses that same project.
+
+Published package behavior is unchanged. No migrations. Server, SDK and client manifests declare `0.6.1`.
+
 ## 0.6.0 — 2026-12-24
 
 **`conversions` and `conversion_rate` in `GET /attribution` change meaning for existing callers.**
