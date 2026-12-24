@@ -67,6 +67,12 @@ const tools = {
       'Measure campaign clicks and distinct persons. conversions credits the first campaign; later_conversions counts different campaigns touched before the first conversion. interval accepts conversion_event and splits page visitors and conversion credit by UTC period.',
     inputSchema: {
       ...common,
+      utm_campaign: z
+        .string()
+        .optional()
+        .describe(
+          'Optional campaign filter: decide campaign credit first, then split its row by group_by; blank is absent',
+        ),
       group_by: z.string().optional().describe('Attribution grouping dimension'),
       interval: z
         .string()

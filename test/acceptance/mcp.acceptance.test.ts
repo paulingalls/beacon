@@ -76,6 +76,12 @@ test('MCP discovery, endpoint errors, authorization and shared quota over HTTP',
       description:
         'UTC page-visitor and conversion-credit periods: day, week, month; accepts conversion_event',
     });
+    expect(
+      tools.find((t) => t.name === 'attribution')?.inputSchema.properties?.utm_campaign,
+    ).toMatchObject({
+      description:
+        'Optional campaign filter: decide campaign credit first, then split its row by group_by; blank is absent',
+    });
     for (const tool of tools) {
       expect(tool.description).toBeTruthy();
       expect(tool.inputSchema.type).toBe('object');
@@ -185,6 +191,11 @@ test.skipIf(!TEST_DB)('all tools equal seeded GET results with capture enabled',
       ['journeys', { ...common, utm_campaign: 'spring' }],
       ['aggregate', { ...common, group_by: 'event_type' }],
       ['funnel', { ...common, steps: 'view,signup', window: 3600 }],
+      ['attribution', { ...common, group_by: 'utm_content', utm_campaign: 'spring' }],
+      [
+        'attribution',
+        { ...common, group_by: 'utm_content', utm_campaign: 'spring', interval: 'week' },
+      ],
       ['attribution', { ...common, group_by: 'channel' }],
       [
         'attribution',
@@ -201,6 +212,10 @@ test.skipIf(!TEST_DB)('all tools equal seeded GET results with capture enabled',
       const data = await response.json();
       if (name === 'schema') {
         expect(data.attribution_intervals).toEqual(['day', 'week', 'month']);
+      } else if ('utm_campaign' in args && name === 'attribution') {
+        const groups = 'interval' in args ? data.periods[0].groups : data.groups;
+        expect(groups).toHaveLength(1);
+        expect(groups[0]).toMatchObject({ key: null, conversions: 1, later_conversions: 0 });
       } else if ('interval' in args) {
         expect(data.conversion_event).toBe('portrait');
         expect(

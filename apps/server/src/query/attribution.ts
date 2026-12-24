@@ -96,9 +96,12 @@ export function createAttributionHandler(sql: Sql, opts: AttributionHandlerOptio
       throw err;
     }
 
-    // `channel` is derived from utm_source; every other dimension groups on its
-    // own key. The grouping-key expression differs, but the "key must be present"
-    // filter always reads the underlying UTM key, so events lacking it are excluded.
+    const rawCampaign = c.req.query('utm_campaign');
+    const campaign = rawCampaign?.trim() ? rawCampaign : undefined;
+    const filters = {
+      ...buildFilters(common),
+      ...(campaign === undefined ? {} : { utm_campaign: campaign }),
+    };
     const utmKey = groupBy === 'channel' ? CHANNEL_SOURCE_KEY : groupBy;
     const groupKeyExpr =
       groupBy === 'channel' ? channelCaseExpr(sql, channelMapping) : sql`attribution->>${utmKey}`;
@@ -112,23 +115,31 @@ export function createAttributionHandler(sql: Sql, opts: AttributionHandlerOptio
           groupKeyExpr,
           interval,
           conversionEvent,
+          campaign,
         );
         return c.json({
           group_by: groupBy,
           interval,
           conversion_event: conversionEvent,
           ...result,
-          filters: buildFilters(common),
+          filters,
         });
       }
-      const relations = attributionCredit(sql, common, utmKey, groupKeyExpr, conversionEvent);
+      const relations = attributionCredit(
+        sql,
+        common,
+        utmKey,
+        groupKeyExpr,
+        conversionEvent,
+        campaign,
+      );
       const result = await sql`WITH ${relations},
         clicks AS (
           SELECT key, count(*)::int AS clicks, count(DISTINCT person)::int AS visitors
-          FROM activity WHERE key IS NOT NULL GROUP BY key
+          FROM activity WHERE ${campaign !== undefined} OR key IS NOT NULL GROUP BY key
         ), eligible AS (
           SELECT a.key, a.person, min(a.occurred_at) AS touched_at
-          FROM activity a WHERE a.key IS NOT NULL AND a.person IS NOT NULL
+          FROM activity a WHERE (${campaign !== undefined} OR a.key IS NOT NULL) AND a.person IS NOT NULL
           GROUP BY a.key, a.person
         ), rates AS (
           SELECT e.key, count(*)::int AS converted_visitors
@@ -148,8 +159,8 @@ export function createAttributionHandler(sql: Sql, opts: AttributionHandlerOptio
             'conversion_rate', CASE WHEN COALESCE(c.visitors, 0) = 0 THEN 0
               ELSE COALESCE(r.converted_visitors, 0)::float / c.visitors END
           ) ORDER BY COALESCE(c.clicks, 0) DESC, k.key)
-          FROM keys k LEFT JOIN clicks c USING (key)
-          LEFT JOIN credit_counts cc USING (key) LEFT JOIN rates r USING (key)), '[]'::jsonb) AS groups`;
+          FROM keys k LEFT JOIN clicks c ON k.key IS NOT DISTINCT FROM c.key
+          LEFT JOIN credit_counts cc ON k.key IS NOT DISTINCT FROM cc.key LEFT JOIN rates r ON k.key IS NOT DISTINCT FROM r.key), '[]'::jsonb) AS groups`;
       const row = result[0];
       if (!row) throw new Error('attribution query returned no result');
 
@@ -157,8 +168,10 @@ export function createAttributionHandler(sql: Sql, opts: AttributionHandlerOptio
         group_by: groupBy,
         conversion_event: conversionEvent,
         groups: row.groups,
-        unattributed_conversions: row.unattributed_conversions,
-        filters: buildFilters(common),
+        ...(campaign === undefined
+          ? { unattributed_conversions: row.unattributed_conversions }
+          : {}),
+        filters,
       });
     } catch (err) {
       console.warn(`[beacon] attribution query failed: ${String(err)}`);
