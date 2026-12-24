@@ -64,7 +64,7 @@ const tools = {
   },
   attribution: {
     description:
-      'Measure campaign clicks, distinct visitors and conversions across products, including view-event UTM properties and short-link clicks. With interval, split page visitors by UTC period, including an untagged group only for visitors with no grouped key.',
+      'Measure campaign clicks and distinct persons. conversions credits the first campaign; later_conversions counts different campaigns touched before the first conversion. interval accepts conversion_event and splits page visitors and conversion credit by UTC period.',
     inputSchema: {
       ...common,
       group_by: z.string().optional().describe('Attribution grouping dimension'),
@@ -72,7 +72,7 @@ const tools = {
         .string()
         .optional()
         .describe(
-          `UTC page-visitor periods: ${ATTRIBUTION_INTERVALS.join(', ')}; excludes conversions`,
+          `UTC page-visitor and conversion-credit periods: ${ATTRIBUTION_INTERVALS.join(', ')}; accepts conversion_event`,
         ),
       conversion_event: z
         .string()

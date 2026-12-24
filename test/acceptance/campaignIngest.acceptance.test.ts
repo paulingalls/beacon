@@ -138,6 +138,7 @@ for (const capture of [true, false]) {
         clicks: capture ? 3 : 4,
         visitors: 2,
         conversions: 0,
+        later_conversions: 0,
         conversion_rate: 0,
       });
       if (!capture)
@@ -147,6 +148,7 @@ for (const capture of [true, false]) {
         clicks: 1,
         visitors: 1,
         conversions: 1,
+        later_conversions: 0,
         conversion_rate: 1,
       });
       const trail = (await read(`events?${window}&user_id=converted`)).events;

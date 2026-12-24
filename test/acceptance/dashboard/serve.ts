@@ -42,7 +42,15 @@ const ev = (
 
 const SEED = [
   ev('clipcast', 'request', at(0), 'u1', null, { path: '/home' }, { utm_source: 'google' }),
-  ev('clipcast', 'signup', at(3_600_000), 'u1', null, {}, {}),
+  ev(
+    'clipcast',
+    'signup',
+    at(3_600_000),
+    'u1',
+    null,
+    {},
+    { utm_source: 'twitter', utm_medium: 'social' },
+  ),
   ev('clipcast', 'request', at(0), 'u2', null, { path: '/pricing' }, { utm_source: 'google' }),
   ev('clipcast', 'signup', at(1_800_000), 'u2', null, {}, {}),
   ev('clipcast', 'request', at(0), null, 'v3', { path: '/home' }, { utm_source: 'twitter' }),
