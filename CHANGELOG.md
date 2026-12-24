@@ -12,6 +12,11 @@
 - `interval` accepts `conversion_event` and returns both counts for each period. The dashboard shows First and Later conversions.
 
 See [the contract](docs/requirements/query-api.md#get-analyticsattribution). No migrations. The server, SDK and client manifests all declare version `0.6.0`; SDK and client behavior is unchanged.
+## 0.5.1 — 2026-12-24
+
+- Test preload refuses automatic Postgres startup from temporary checkouts, including symlinks. Set `TEST_DATABASE_URL` to probe an existing database or `BEACON_TEST_DB=off` to run DB-free.
+
+Published package behavior is unchanged. No migrations. Server, SDK and client manifests declare `0.5.1`.
 
 ## 0.5.0 — 2026-12-24
 

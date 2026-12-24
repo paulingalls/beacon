@@ -12,6 +12,8 @@
 //                                       rather than as confusing per-suite errors.
 //   - BEACON_TEST_DB === 'off'       -> skip bootstrap (the pre-commit hook sets
 //                                       this to stay fast and DB-free).
+//   - temporary checkout             -> throw; set TEST_DATABASE_URL or
+//                                       BEACON_TEST_DB=off to proceed.
 //   - otherwise                      -> `docker compose up -d --wait` (idempotent;
 //                                       near-instant when the container is already
 //                                       healthy) and point TEST_DATABASE_URL at the
@@ -24,7 +26,9 @@
 // migrations in its own beforeAll (see apps/server/test/helpers.ts). We only
 // guarantee the server is up and reachable.
 
-import { join } from 'node:path';
+import { realpathSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, sep } from 'node:path';
 
 import postgres from 'postgres';
 
@@ -71,11 +75,6 @@ export async function verifyExternalDb(url: string): Promise<void> {
   }
 }
 
-// The preload's branch decision, factored out as a pure function so the ordering
-// invariant is asserted by a unit test, not just observed in CI. The ordering is
-// load-bearing: a preset TEST_DATABASE_URL (CI / explicit override) wins even when
-// BEACON_TEST_DB=off, so it is probed; off-without-preset skips DB-free; otherwise
-// we bootstrap docker. Reordering 'probe' behind 'skip' would silently break AC2/AC3.
 export type TestDbAction =
   | { kind: 'probe'; url: string } // preset external URL — verify, then skip bootstrap
   | { kind: 'skip' } // BEACON_TEST_DB=off — stay DB-free
@@ -86,6 +85,14 @@ export function decideTestDbAction(
 ): TestDbAction {
   if (env.TEST_DATABASE_URL) return { kind: 'probe', url: env.TEST_DATABASE_URL };
   if (env.BEACON_TEST_DB === 'off') return { kind: 'skip' };
+  const checkout = realpathSync(REPO_ROOT);
+  for (const root of [tmpdir(), '/tmp'].map((path) => realpathSync(path))) {
+    if (checkout === root || checkout.startsWith(root + sep)) {
+      throw new Error(
+        '[test-db] Refusing to bootstrap Postgres from a temporary checkout. Set TEST_DATABASE_URL or BEACON_TEST_DB=off to proceed.',
+      );
+    }
+  }
   return { kind: 'bootstrap' };
 }
 
