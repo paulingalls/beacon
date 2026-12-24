@@ -86,10 +86,14 @@ describe('preload through bun test', () => {
     expect(result.docker).toBe('');
     expect(result.output).toContain('DATABASE=undefined');
   });
-  for (const off of ['', 'off']) {
-    test(`explicit URL probes even with off=${off}`, async () => {
+  // Port 99999 fails at postgres.js construction; port 1 fails on the awaited query.
+  for (const [off, port] of [
+    ['', '99999'],
+    ['off', '1'],
+  ]) {
+    test(`explicit URL on port ${port} probes even with off=${off}`, async () => {
       const result = await checkout(tmpdir(), {
-        TEST_DATABASE_URL: 'postgres://u:p@localhost:99999/db',
+        TEST_DATABASE_URL: `postgres://u:p@127.0.0.1:${port}/db`,
         BEACON_TEST_DB: off,
       });
       expect(result.code).not.toBe(0);
