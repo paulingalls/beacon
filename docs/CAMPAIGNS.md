@@ -59,6 +59,18 @@ Ask for the attribution report grouped by `utm_campaign`, for the dates you care
 - **For cost per click, use the link's own `click_count`** from the link list. `clicks` in the attribution report counts every tagged event, so one visit through a short link adds both the click and the page view.
 - Beacon tracks visits and conversions only. Revenue belongs in your app and ad spend in your own records; join them on the campaign name.
 
+## Compare placements in one campaign
+
+To see whether the newsletter or the podcast did better, ask for the same report grouped by `utm_content`, with `utm_campaign` set to the campaign's name.
+
+- Each placement gets its own row. The row with no name is people who came through the campaign with no placement tag.
+- The placements' `conversions` add up to the campaign's own number, and so do `later_conversions`.
+- `visitors` can add up to more than the campaign's, because one person can come through two placements.
+- Each person counts under one placement: the first one that brought them to this campaign.
+- Add `interval=week` to see it week by week. A sign-up belongs to the week it happened, not the week of the visit.
+
+Always set `utm_campaign` here. Without it, two campaigns that both use `newsletter` are mixed into one row.
+
 ## What Beacon can't see
 
 - **Earlier anonymous visits.** With no cookies, someone who visits in August and signs up in December is two people until they have an account. Sign-ups are credited to the campaign of the visit they signed up in.
@@ -96,6 +108,13 @@ curl --fail "$BASE/analytics/attribution?product_id=$PRODUCT&after=2026-01-01&be
 curl --fail "$BASE/short?product_id=$PRODUCT" -H "Authorization: Bearer $QUERY_TOKEN"
 ```
 
+Compare placements in that campaign, in total and by week:
+
+```sh
+curl --fail "$BASE/analytics/attribution?product_id=$PRODUCT&after=2026-01-01&before=2027-01-01&group_by=utm_content&utm_campaign=spring-launch" -H "Authorization: Bearer $QUERY_TOKEN"
+curl --fail "$BASE/analytics/attribution?product_id=$PRODUCT&after=2026-01-01&before=2027-01-01&group_by=utm_content&utm_campaign=spring-launch&interval=week" -H "Authorization: Bearer $QUERY_TOKEN"
+```
+
 Leave out `product_id` if page views and conversions are sent under different product IDs.
 
 **The product must do two things**, or the report stays empty: send a `page_view` or `screen_view` whose properties include the landing page's `utm_*` values, and send the conversion event. See the [integration guide](../INTEGRATION.md).
@@ -108,14 +127,3 @@ curl --fail -X POST "$BASE/analytics/events" -H "Authorization: Bearer $TRUSTED_
 ```
 
 Both return `202`. After the next flush, normally within five seconds, the report shows `spring-launch` with one conversion.
-
-## Compare placements within one campaign
-
-Use the same `BASE`, `PRODUCT` and `QUERY_TOKEN` variables as above:
-
-```sh
-curl --fail "$BASE/analytics/attribution?product_id=$PRODUCT&after=2026-01-01&before=2027-01-01&group_by=utm_content&utm_campaign=spring-launch" -H "Authorization: Bearer $QUERY_TOKEN"
-curl --fail "$BASE/analytics/attribution?product_id=$PRODUCT&after=2026-01-01&before=2027-01-01&group_by=utm_content&utm_campaign=spring-launch&interval=week" -H "Authorization: Bearer $QUERY_TOKEN"
-```
-
-Each placement has its own row; `null` means the campaign touch had no placement. Visitors can repeat across placements. Clicks and rates count only this campaign's touches. Campaign credit is decided first: first credit uses the placement that established the campaign, and later credit uses the person's first later touch of this campaign. With a platform filter, later credit uses the first later touch on that platform. Summing either conversion column matches the campaign's own row in an unfiltered campaign report, including for each week. Credit belongs to the conversion week, even if the touch is older. These reports omit unattributed conversions.

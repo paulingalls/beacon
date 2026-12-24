@@ -193,6 +193,7 @@ Funnel logic: for each user (or visitor_token if unauthenticated), check if they
 |---|---|---|---|
 | `group_by` | `string` | `utm_source` | Attribution dimension: `utm_source`, `utm_medium`, `utm_campaign`, `utm_content`, `utm_term`, or `channel` |
 | `conversion_event` | `string` | `signup` | Event type that counts as a conversion |
+| `utm_campaign` | `string` | none | Report one campaign only, split by `group_by`; see below |
 
 **Response:**
 
@@ -223,6 +224,8 @@ A touch's time for credit is the earlier of `timestamp` and `received_at`, then 
 Sign-up credit is in effect the campaign of the sign-up visit: a visitor token lasts one visit and Beacon stores no identifier on the device. `RETENTION_DAYS` pruning can remove links, touches or conversions and so move credit. Campaigns captured by the server middleware become touches only when identify copies them to an event, so such a visitor who converts unidentified is unattributed. Views sent through `POST /events` with UTM properties are touches at once.
 
 product_id scopes touches and conversions, while token links remain global. user_id selects the resolved account person, including token-only rows. platform selects activity and narrows credit after assignment: first credit survives only when its establishing touch matches; later credit survives when any qualifying later touch of that key matches. It never moves credit or filters conversions or unattributed counts.
+
+With optional `utm_campaign`, credit is decided exactly as for unfiltered `group_by=utm_campaign`, then that campaign's row is split by the requested dimension. First credit uses the establishing touch's group value; later credit uses the first later touch of that campaign (on the selected platform, when supplied). Missing group keys, including channel without source, form a null group that can carry credit. Both credit columns sum to the campaign's unfiltered row. Activity, visitors and rate include only matching campaign touches; a visitor may appear in several groups. The rate retains the first-conversion cutoff. Product, user and platform scopes retain their usual semantics. Blank is absent; nonblank values are preserved exactly and echoed in `filters.utm_campaign`. Unknown campaigns return empty groups or periods. Filtered reports omit `unattributed_conversions`, including within periods.
 
 #### `GET /analytics/journeys`
 
@@ -271,8 +274,6 @@ Error codes: `INVALID_PARAMETER`, `MISSING_PARAMETER`, `RATE_LIMITED`, `UNAUTHOR
 HTTP status codes: `400` for invalid/missing params, `403` for unauthorized, `429` for rate limited, `500` for internal errors.
 
 ---
-
-With optional `utm_campaign`, credit is decided exactly as for unfiltered `group_by=utm_campaign`, then that campaign's row is split by the requested dimension. First credit uses the establishing touch's group value; later credit uses the first later touch of that campaign (on the selected platform, when supplied). Missing group keys, including channel without source, form a null group that can carry credit. Both credit columns sum to the campaign's unfiltered row. Activity, visitors and rate include only matching campaign touches; a visitor may appear in several groups. The rate retains the first-conversion cutoff. Product, user and platform scopes retain their usual semantics. Blank is absent; nonblank values are preserved exactly and echoed in `filters.utm_campaign`. Unknown campaigns return empty groups or periods. Filtered reports omit `unattributed_conversions`, including within periods.
 
 ### Attribution by period
 
