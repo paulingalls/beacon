@@ -10,6 +10,7 @@ test.skipIf(!TEST_DB)('campaign credit splits placements over HTTP', async () =>
   const sql = createDb({ connectionString: TEST_DB as string });
   await runMigrations(sql);
   const product = 'placements-008';
+  const other = 'placements-008-other';
   const beacon = createBeacon({
     productId: product,
     postgres: { connectionString: TEST_DB as string },
@@ -44,7 +45,11 @@ test.skipIf(!TEST_DB)('campaign credit splits placements over HTTP', async () =>
       })})`;
   };
   try {
-    await sql`DELETE FROM beacon_events WHERE product_id = ${product}`;
+    await sql`DELETE FROM beacon_events WHERE product_id = ANY(${[product, other]})`;
+    for (const type of ['page_view', 'signup']) {
+      await sql`INSERT INTO beacon_events(product_id,event_type,timestamp,user_id,properties,attribution)
+        VALUES(${other},${type},'2026-12-20T10:00:00Z','x','{"path":"/"}','{"utm_campaign":"spring","utm_content":"newsletter"}')`;
+    }
     for (const [user, content] of [
       ['a', 'newsletter'],
       ['b', 'podcast'],
@@ -148,7 +153,7 @@ test.skipIf(!TEST_DB)('campaign credit splits placements over HTTP', async () =>
   } finally {
     server.stop(true);
     await beacon.shutdown();
-    await sql`DELETE FROM beacon_events WHERE product_id = ${product}`;
+    await sql`DELETE FROM beacon_events WHERE product_id = ANY(${[product, other]})`;
     await closeDb(sql);
   }
 });

@@ -1,9 +1,8 @@
 # Changelog
 
-## 0.8.0
+## 0.8.0 — 2026-12-24
 
 - Compare placements within one campaign with optional `utm_campaign` on attribution GET and MCP, for totals and UTC periods. Campaign credit is decided before splitting placements; missing placements retain a null group.
-
 
 ## 0.7.0 — 2026-12-24
 
