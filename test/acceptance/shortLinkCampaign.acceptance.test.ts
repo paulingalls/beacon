@@ -94,7 +94,7 @@ test.skipIf(!TEST_DB)('campaign redirect, creation and conversion over HTTP', as
         '/landing',
         { utm_term: 'x'.repeat(200) },
         '?utm_source=%20&utm_medium=&_bcn_test=x',
-        '/landing?utm_term=' + 'x'.repeat(200),
+        `/landing?utm_term=${'x'.repeat(200)}`,
       ],
       [
         '/landing',
@@ -154,7 +154,7 @@ test.skipIf(!TEST_DB)('campaign redirect, creation and conversion over HTTP', as
       { utm_source: 'email' },
       { utm_campaign: ' ' },
     ]) {
-      const destination = base + '/landing?utm_campaign=own';
+      const destination = `${base}/landing?utm_campaign=own`;
       const response = await post('/short', { destination, campaign, product_id: product });
       if (campaign.utm_campaign === 'other') {
         expect(response.status).toBe(400);
@@ -170,16 +170,16 @@ test.skipIf(!TEST_DB)('campaign redirect, creation and conversion over HTTP', as
       }
     }
     const isolated = await beacon.createShortLink({
-      destination: base + '/landing',
+      destination: `${base}/landing`,
       productId: product,
     });
     for (const value of ['one', 'two', ''])
       expect(
-        (await open(isolated.code, value ? '?utm_campaign=' + value : '')).headers.get('location'),
-      ).toBe(base + '/landing' + (value ? '?utm_campaign=' + value : ''));
+        (await open(isolated.code, value ? `?utm_campaign=${value}` : '')).headers.get('location'),
+      ).toBe(`${base}/landing${value ? `?utm_campaign=${value}` : ''}`);
     const legacy = 'legacy-campaign';
     await sql`DELETE FROM beacon_short_links WHERE code = ${legacy}`;
-    await sql`INSERT INTO beacon_short_links (code,destination,product_id,campaign) VALUES (${legacy},${base + '/landing?utm_campaign=own&utm_source=destination'},${product},${sql.json({ utm_campaign: 'saved', utm_source: 'saved', utm_medium: 'email' })})`;
+    await sql`INSERT INTO beacon_short_links (code,destination,product_id,campaign) VALUES (${legacy},${`${base}/landing?utm_campaign=own&utm_source=destination`},${product},${sql.json({ utm_campaign: 'saved', utm_source: 'saved', utm_medium: 'email' })})`;
     expect(
       (await open(legacy, '?utm_campaign=request&utm_source=request&utm_term=term')).headers.get(
         'location',
@@ -189,24 +189,24 @@ test.skipIf(!TEST_DB)('campaign redirect, creation and conversion over HTTP', as
         '/landing?utm_campaign=own&utm_source=destination&utm_medium=email&utm_term=term&utm_content=request',
     );
     const link = await beacon.createShortLink({
-      destination: base + '/landing',
+      destination: `${base}/landing`,
       productId: product,
       campaign: { utm_campaign: 'conversion' },
     });
     const location = (await open(link.code)).headers.get('location') as string;
-    expect(location).toBe(base + '/landing?utm_campaign=conversion');
+    expect(location).toBe(`${base}/landing?utm_campaign=conversion`);
     expect((await fetch(location)).status).toBe(200);
     const properties = Object.fromEntries(new URL(location).searchParams);
     expect(
       (
-        await post(beacon.basePath + '/events', {
+        await post(`${beacon.basePath}/events`, {
           events: [{ event_type: 'page_view', visitor_token: 'landing-person', properties }],
         })
       ).status,
     ).toBe(202);
     expect(
       (
-        await post(beacon.basePath + '/identify', {
+        await post(`${beacon.basePath}/identify`, {
           visitor_token: 'landing-person',
           user_id: 'signup-person',
         })
@@ -214,7 +214,7 @@ test.skipIf(!TEST_DB)('campaign redirect, creation and conversion over HTTP', as
     ).toBe(204);
     expect(
       (
-        await post(beacon.basePath + '/events', {
+        await post(`${beacon.basePath}/events`, {
           events: [{ event_type: 'signup', user_id: 'signup-person' }],
         })
       ).status,
