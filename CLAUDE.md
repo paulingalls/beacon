@@ -1,6 +1,6 @@
 # CLAUDE.md — Beacon
 
-This file provides context for Claude Code sessions working on Beacon, PI Innovations' first-party analytics platform.
+This file provides context for agent sessions working on Beacon, PI Innovations' first-party analytics platform.
 
 ---
 
@@ -42,7 +42,9 @@ beacon/
 │   │   ├── src/
 │   │   │   ├── adapter/            # BeaconRequest adapter (framework-agnostic request capture)
 │   │   │   ├── middleware/requestContext.ts  # Capture cores (context/IP/attribution resolution)
-│   │   │   ├── events/            # sink.ts, track.ts, httpSink.ts (trusted-bearer batched POST)
+│   │   │   ├── events/            # sink.ts, limits.ts, httpSink.ts (trusted-bearer batched POST)
+│   │   │   ├── hono/              # './hono' subpath: Hono adapter, context helpers, track.ts
+│   │   │   ├── relay/             # './relay' subpath: trusted client-relay ingest + identify
 │   │   │   ├── visitors/attribution.ts  # Attribution extraction (DB-free)
 │   │   │   ├── httpBeacon.ts       # createHttpBeacon — emits over the trusted ingest boundary
 │   │   │   ├── types.ts            # Wire-contract types (BeaconEvent, BufferStats, Attribution, …)
@@ -67,7 +69,7 @@ beacon/
 
 ## Tech Stack & Conventions
 
-- **Runtime:** Bun (latest stable)
+- **Runtime:** Bun (pinned in `.bun-version`)
 - **Server framework:** Hono
 - **Database:** PostgreSQL (via `postgres` — the `postgres.js` driver, not `pg`)
 - **Language:** TypeScript (strict mode)
@@ -217,13 +219,13 @@ interface BeaconEvent {
 
 - Manages an in-memory event queue (plain array), optionally backed by a `storage` adapter for durability
 - Flushes via POST to the configured endpoint on interval or when batch size is reached
-- Exposes `track(event)`, `screenView(name)`, `flush()`, `shutdown()`
+- Exposes `track(eventType, properties?)`, `screenView(name, properties?)`, `flush()`, `shutdown()`
 - Builds the `X-App-Context` header from config for attachment to all outgoing HTTP requests
 
 ### Platform Wrappers
 
 - React Native wrapper hooks into `AppState` to flush on background and track an `app_foreground` marker on resume (it never resets the client; unsent events survive a foreground)
-- Populates device context automatically (OS, device model, screen dimensions) via React Native APIs
+- `getDeviceContext` reads OS and screen dimensions from React Native APIs; device model is left to the host app
 - Web wrapper (optional) flushes on hidden `visibilitychange` (keepalive for bodies ≤ 20,000 characters) and sends queued events via sendBeacon on `pagehide`, with `beforeunload` as a fallback
 
 ---
@@ -275,7 +277,7 @@ bun test --filter beacon-client
 # Dev server (for testing middleware and API locally)
 bun run dev
 
-# Build packages
+# Typecheck (tsc --noEmit; the packages ship TypeScript source, so nothing is built)
 bun run build
 ```
 
